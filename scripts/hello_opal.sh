@@ -6,6 +6,8 @@
 # reaction journal records the real exit code and output.
 set -euo pipefail
 
+echo "hello_opal: starting"
+
 TEXT="Hello! My name is Opal."
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 URLS=(

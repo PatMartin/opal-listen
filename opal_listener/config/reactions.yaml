@@ -45,7 +45,7 @@ reactions:
   actions:
   - type: command
     argv:
-    - bash
-    - scripts/hello_opal.sh
-    timeout_s: 15.0
+    - C:/Program Files/Git/bin/bash.exe
+    - ./scripts/hello_opal.sh
+    timeout_s: 30.0
     cwd: C:/gh/opal/opal-listen

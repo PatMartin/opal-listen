@@ -122,6 +122,7 @@ class VoskWakewordDetector(WakewordDetector):
     def _final(self, result: dict[str, Any], at_end: bool = False) -> list[WakewordEvent]:
         words = result.get("result") or []
         tokens = [w.get("word", "") for w in words]
+        log.info("wakeword final: result=%r candidate=%r", result, self._candidate)
         hit = self._match(tokens)
         if hit:
             name, pos = hit

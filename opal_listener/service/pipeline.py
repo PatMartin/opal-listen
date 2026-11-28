@@ -150,6 +150,7 @@ class RecognitionPipeline:
             if event.kind in (WakewordEventKind.CANDIDATE, WakewordEventKind.CONFIRMED):
                 self._open_session(event, captured_at, events)
                 if event.kind is WakewordEventKind.CONFIRMED:
+                    
                     self._confirm(event, events)
                 break
 

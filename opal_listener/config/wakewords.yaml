@@ -3,3 +3,6 @@ wakewords:
   - name: computer
     enabled: true
     confidence_threshold: 0.8
+  - name: opal
+    enabled: true
+    confidence_threshold: 0.7

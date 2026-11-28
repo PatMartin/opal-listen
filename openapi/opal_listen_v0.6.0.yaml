@@ -17,9 +17,8 @@ info:
     \ IDs. Never trust these values for access control. Propagate them into derived\
     \ ZeroMQ envelope metadata. All identifiers are opaque 1..128-character printable\
     \ ASCII tokens with no control/whitespace characters; client-supplied invalid\
-    \ values yield 422.\nStandard health routes: /api/v1/health/, /api/v1/health/live,\
-    \ /api/v1/health/ready. Settings: GET /api/v1/setting/ for the flat map plus GET, PUT and
-    \ DELETE /api/v1/setting/{key} for individual overrides; configuration snapshots via
+    \ values yield 422.\nStandard settings routes: GET /api/v1/config/setting/ for the flat map plus GET, PUT and
+    \ DELETE /api/v1/config/setting/{key} for individual overrides; configuration snapshots via
     \ POST /api/v1/config/save, /config/load and /config/validate. Mutable configuration uses strong ETags and mandatory If-Match\
     \ with 428 missing, 412 stale. For bounded configuration catalogs return full\
     \ arrays (subject to explicit deployment caps); growing histories return bounded\
@@ -34,7 +33,7 @@ info:
     \ (currently '2.0' \u2014 the\n    envelope emitted on opal.listen.intent.match). The OPAL suite standard follows the shared kernel version (currently v3.0.0).\n\
     \n    Event publication: external intent-match events are published only when\
     \ setting\n    event_publication_enabled is true (default false, live-toggleable\
-    \ via PUT /api/v1/setting/event_publication_enabled).\n    Recognition results from the diagnostic sources\
+    \ via PUT /api/v1/config/setting/event_publication_enabled).\n    Recognition results from the diagnostic sources\
     \ (\"text\" via POST /api/v1/recognition/test_text and\n    \"audio\" via POST\
     \ /api/v1/recognition/test_audio) are always evaluated, logged and streamed locally\n\
     \    but never published externally; only live microphone (\"mic\") matches are\
@@ -891,41 +890,6 @@ paths:
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalTransactionIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalRequestIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalCausationIdParameter'
-    get:
-      tags:
-      - slots
-      summary: Get Slot Value
-      operationId: show_slot_value
-      responses:
-        '401':
-          $ref: './shared/opal_kernel.yaml#/components/responses/Unauthorized'
-        '403':
-          $ref: './shared/opal_kernel.yaml#/components/responses/Forbidden'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SlotValueReadWithAliases'
-                title: Response Show Slot Value Api V1 Slot  Slot Id  Value  Value Id  Get
-          headers:
-            X-Opal-Session-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalSessionIdHeader'
-            X-Opal-Transaction-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalTransactionIdHeader'
-            X-Opal-Request-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalRequestIdHeader'
-            X-Opal-Causation-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
-            ETag:
-              description: Strong revision of the portable logical configuration; required as If-Match for mutations.
-              schema:
-                type: string
-              example: '"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"'
-        '404':
-          $ref: './shared/opal_kernel.yaml#/components/responses/NotFound'
-        '422':
-          $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
     delete:
       tags:
       - slots
@@ -969,7 +933,7 @@ paths:
       tags:
       - slots
       summary: List Aliases
-      operationId: list_slot_aliases
+      operationId: list_aliases
       responses:
         '401':
           $ref: './shared/opal_kernel.yaml#/components/responses/Unauthorized'
@@ -1007,7 +971,7 @@ paths:
       tags:
       - slots
       summary: Add Alias
-      operationId: add_slot_alias
+      operationId: add_alias
       parameters:
       - $ref: './shared/opal_kernel.yaml#/components/parameters/IfMatch'
       requestBody:
@@ -1065,46 +1029,11 @@ paths:
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalTransactionIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalRequestIdParameter'
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalCausationIdParameter'
-    get:
-      tags:
-      - slots
-      summary: Get Alias
-      operationId: show_slot_alias
-      responses:
-        '401':
-          $ref: './shared/opal_kernel.yaml#/components/responses/Unauthorized'
-        '403':
-          $ref: './shared/opal_kernel.yaml#/components/responses/Forbidden'
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SlotAliasRead'
-                title: Response Show Slot Alias Api V1 Slot  Slot Id  Value  Value Id  Alias  Alias Id  Get
-          headers:
-            X-Opal-Session-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalSessionIdHeader'
-            X-Opal-Transaction-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalTransactionIdHeader'
-            X-Opal-Request-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalRequestIdHeader'
-            X-Opal-Causation-Id:
-              $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
-            ETag:
-              description: Strong revision of the portable logical configuration; required as If-Match for mutations.
-              schema:
-                type: string
-              example: '"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"'
-        '404':
-          $ref: './shared/opal_kernel.yaml#/components/responses/NotFound'
-        '422':
-          $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
     delete:
       tags:
       - slots
       summary: Delete Alias
-      operationId: remove_slot_alias
+      operationId: remove_alias
       parameters:
       - $ref: './shared/opal_kernel.yaml#/components/parameters/IfMatch'
       responses:
@@ -1137,9 +1066,9 @@ paths:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_item'
   /api/v1/profile/{profile_id}/activate:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_activate'
-  /api/v1/setting/:
+  /api/v1/config/setting/:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_collection'
-  /api/v1/setting/{key}:
+  /api/v1/config/setting/{key}:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_key'
   /api/v1/config/save:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/config_save'
@@ -1755,12 +1684,6 @@ paths:
               $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
         '422':
           $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
-  /api/v1/health/:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health'
-  /api/v1/health/live:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_live'
-  /api/v1/health/ready:
-    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_ready'
   /api/v1/service/start:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_start'
   /api/v1/service/stop:
@@ -1820,31 +1743,6 @@ components:
   securitySchemes:
     BearerAuth: {$ref: './shared/opal_kernel.yaml#/components/securitySchemes/BearerAuth'}
   schemas:
-    AudioDevice:
-      properties:
-        index:
-          type: integer
-          title: Index
-        name:
-          type: string
-          title: Name
-        max_input_channels:
-          type: integer
-          title: Max Input Channels
-        default_sample_rate:
-          type: number
-          title: Default Sample Rate
-        is_default:
-          type: boolean
-          title: Is Default
-      type: object
-      required:
-      - index
-      - name
-      - max_input_channels
-      - default_sample_rate
-      - is_default
-      title: AudioDevice
     Body_test_audio_api_v1_recognition_test_audio_post:
       properties:
         file:
@@ -2863,7 +2761,6 @@ tags:
     The active profile''s `shared` values and `modules.opal-listen` compartment supply
     recognition defaults.'
 - name: failed_utterances
-- name: health
 - name: intents
 - name: logs
 - name: performance
@@ -2913,17 +2810,6 @@ x-opal-profile-namespace:
     fields wakeword_names, confidence_thresholds, vad_settings,
     enabled_intents, enabled_slots, model_paths; see
     docs/PROFILE_MIGRATION.md.
-x-opal-health-details:
-  version: '1.0'
-  description: >-
-    Module-defined members of OpalHealthReport.details. Listen reports its
-    host audio input devices under `audio_devices` - the payload formerly
-    served by the retired /api/v1/health/audio_devices route.
-  members:
-    audio_devices:
-      type: array
-      items:
-        $ref: '#/components/schemas/AudioDevice'
 x-opal-snapshot:
   version: '1.0'
   module: opal-listen

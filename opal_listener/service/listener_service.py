@@ -511,6 +511,7 @@ class ListenerService:
         session_id: str | None = None,
         outcome: CommandOutcome | None = None,
     ) -> s.RecognitionResult:
+        log.info(f"Interpreting text: {raw_text}")
         started = time.perf_counter()
         spoken = normalize_text(raw_text)
         wakeword, command = split_wakeword(spoken, snapshot.wakewords)
@@ -943,6 +944,7 @@ class ListenerService:
             source.stop()
 
     def _handle_event(self, event: PipelineEvent, snapshot: RuntimeSnapshot) -> None:
+        log.info(f"Handling event: {event}")
         if event.kind == "wakeword_candidate":
             self._stats.sessions += 1
             self._set_state("capturing")
