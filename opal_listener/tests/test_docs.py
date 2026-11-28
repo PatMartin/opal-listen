@@ -138,11 +138,13 @@ def test_documented_routes_resolve():
 
 def test_doc_validator_sanity():
     """Guard the validator itself: known-good and known-dead surfaces."""
-    assert ("service", "health") in _GROUPS
+    assert ("service", "log") in _GROUPS
+    assert ("service", "health") not in _GROUPS
     assert ("info",) not in _GROUPS
     assert ("recognition",) not in _GROUPS
-    assert _route_in_spec("/api/v1/health/")
-    assert _route_in_spec("/api/v1/setting/cooldown_ms")  # concrete key on a {key} route
+    assert _route_in_spec("/api/v1/recognition/status")
+    assert _route_in_spec("/api/v1/config/setting/cooldown_ms")  # concrete key on a {key} route
     assert _route_in_spec("/api/v1/wakeword/2")  # concrete id
+    assert not _route_in_spec("/api/v1/health/")
     assert not _route_in_spec("/api/v1/health/audio_devices")
     assert not _route_in_spec("/api/v1/regression/")

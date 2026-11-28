@@ -27,7 +27,7 @@ The server must therefore be running, either locally or on another machine.
 13. [Recognition history](#13-recognition-history)
 14. [`service perf`: performance metrics](#14-service-perf--performance-metrics)
 15. [`config`: snapshots — save, load and validate](#15-config-snapshots--save-load-and-validate)
-16. [`service`: health and diagnostics](#16-service--process-lifecycle-health-and-diagnostics)
+16. [`service`: process lifecycle](#16-service--process-lifecycle)
 17. [`reaction`: intent-triggered shell commands](#17-reaction--intent-triggered-shell-commands)
 18. [Walkthroughs](#18-walkthroughs)
 19. [Scripting and automation](#19-scripting-and-automation)
@@ -107,7 +107,7 @@ opal listen [--api-url URL] [--json] [--timeout SECONDS] <group> <command> [ARGS
 ```bash
 # Correct: global options come right after 'listen'
 opal listen --json intent list
-opal listen --api-url http://pi5.local:8000 --timeout 10 service health
+opal listen --api-url http://pi5.local:8000 --timeout 10 pipeline status
 
 # Wrong: --json after the group is rejected as an unknown option (exit code 2)
 opal listen intent list --json
@@ -120,20 +120,19 @@ variable has no `ER` in it, unlike the server's `OPAL_LISTENER_*` variables.
 
 ```bash
 export OPAL_LISTEN_API_URL=http://192.168.1.50:8000
-opal listen service health              # talks to 192.168.1.50
+opal listen pipeline status            # talks to 192.168.1.50
 
 # One-off override for a single command
 OPAL_LISTEN_API_URL=http://pi5.local:8000 opal listen pipeline status
 
 # --api-url takes precedence over the environment variable
-opal listen --api-url http://localhost:8000 service health
+opal listen --api-url http://localhost:8000 pipeline status
 ```
 
 ### Checking the connection
 
 ```bash
-opal listen service health              # ✓ http://localhost:8000 is up
-opal listen service health            # service name and version
+opal listen pipeline status            # server is up; shows the pipeline runtime state
 ```
 
 If the server cannot be reached, the CLI prints a hint and exits with code `1`:
@@ -251,7 +250,7 @@ server logs.
 | Exit code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | API error (4xx/5xx), server unreachable, resource not found, invalid configuration, `service health` errors, `--expect-intent` mismatch, or declined confirmation |
+| `1` | API error (4xx/5xx), server unreachable, resource not found, invalid configuration, `--expect-intent` mismatch, or declined confirmation |
 | `2` | Invalid CLI usage: unknown option, missing argument, or an out-of-range value such as `--threshold 1.5` |
 
 ---
@@ -546,8 +545,8 @@ opal listen slot alias add room_name living_room martin_hall
 opal listen slot alias remove room_name living_room martin_hall
 ```
 
-> After you add a value or alias, run `opal listen service health`. The `vocabulary` check warns if a
-> word is unknown to the speech model and therefore can't be recognized from audio.
+> After you add a value or alias, run a `test audio` sample against it — a word unknown to the
+> speech model can't be recognized from audio no matter how well text tests pass.
 
 ---
 
@@ -673,8 +672,8 @@ opal listen profile remove test_profile
 ## 9. `config setting`: global settings
 
 Settings are typed global key/value pairs. The server validates the type, range and allowed choices on
-every change. Per the OPAL 2.0 standard, the collection `GET /api/v1/setting/` returns the flat map and
-each key is addressable via `GET`/`PUT`/`DELETE /api/v1/setting/{key}`; all settings commands fetch the
+every change. Per the OPAL 2.0 standard, the collection `GET /api/v1/config/setting/` returns the flat map and
+each key is addressable via `GET`/`PUT`/`DELETE /api/v1/config/setting/{key}`; all settings commands fetch the
 current strong `ETag` and send it back as `If-Match` automatically, so updates apply safely even if
 another client changed settings concurrently (a stale `If-Match` is rejected with `412`, a missing one
 with `428`).
@@ -685,8 +684,8 @@ The commands live under `config setting`.
 |---|---|
 | `config setting list` | Show all settings with their effective values |
 | `config setting show --name KEY` | Show one setting's value, registry default, `is_default`, `source` and `pending_restart` |
-| `config setting set --name KEY --value VALUE` | Set one setting (`PUT /api/v1/setting/{key}`; sends the settings-map `If-Match`) |
-| `config setting remove --name KEY` | Revert a setting to its registry default (`DELETE /api/v1/setting/{key}`) |
+| `config setting set --name KEY --value VALUE` | Set one setting (`PUT /api/v1/config/setting/{key}`; sends the settings-map `If-Match`) |
+| `config setting remove --name KEY` | Revert a setting to its registry default (`DELETE /api/v1/config/setting/{key}`) |
 
 ### Known keys
 
@@ -736,7 +735,7 @@ opal listen config setting set --name whisper_model --value tiny.en
 # Enable the optional second-pass refiner (requires the [whisper] extra)
 opal listen config setting set --name stt_refiner --value faster_whisper
 
-# Choose the microphone by index or by name substring (see `service health` details.audio_devices)
+# Choose the microphone by index or by name substring (list devices locally: python -c "import sounddevice; print(sounddevice.query_devices())")
 opal listen config setting set --name audio_device --value 2
 opal listen config setting set --name audio_device --value "USB"
 
@@ -1126,7 +1125,7 @@ anything is touched.
 
 ---
 
-## 16. `service`: process lifecycle, health and diagnostics
+## 16. `service`: process lifecycle
 
 `start`/`stop`/`log` are REST-first: they call the `/api/v1/service/*` ops on a running server (which
 can therefore stop or restart *itself*, still returning the status first). When the API is unreachable
@@ -1147,35 +1146,13 @@ opal listen service start --port 8000
 opal listen service log
 opal listen service stop
 
-# Aggregate health report: identity, status, checks and audio devices
-opal listen service health
+# Runtime state and the last error, if any (the v0.6.0 contract retires the health report)
+opal listen pipeline status
 
-# Standard OPAL liveness/readiness probes are REST-only (no CLI commands):
-curl -s http://localhost:8000/api/v1/health/live
-curl -si http://localhost:8000/api/v1/health/ready
-
-# Audio input devices are listed in the health report's details
-opal listen --json service health | jq '.details.audio_devices'
+# Audio input devices are enumerated locally, not over REST:
+python -c "import sounddevice; print(sounddevice.query_devices())"
 opal listen config setting set --name audio_device --value 2
 ```
-
-Example `doctor` output:
-
-```
-✓ sqlite           var/opal_listener.db
-✓ migrations       revision 0001 (head 0001)
-✓ slot            slots compile
-✓ intent          6 intents, 52 phrase variants
-✓ provider         vosk loaded
-✓ vocabulary       all wakeword/phrase words are in the model vocabulary
-! microphone       no audio input devices found
-✓ listener         stopped
-✓ disk             48213 MiB free
-overall: ! warning
-```
-
-`✓` = ok, `!` = warning, `✗` = error. Microphone problems are only warnings, because text and audio-file
-tests work without a microphone. A missing model is an error.
 
 ---
 
@@ -1262,8 +1239,7 @@ This tour exercises every catalog group and cleans up after itself. You can run 
 
 ```bash
 # --- sanity -------------------------------------------------------------------------------
-opal listen service health
-opal listen service health
+opal listen pipeline status
 
 # --- wakewords ----------------------------------------------------------------------------
 opal listen wakeword list
@@ -1344,8 +1320,8 @@ opal listen intent add light_color \
 opal listen test text "computer, set the kitchen lights to cozy"
 # -> light_color, {"room_name": "kitchen", "color": "warm_white"}
 
-# 4. Check that the speech model knows the new words
-opal listen service health
+# 4. Check that the speech model knows the new words (runs the real engine)
+opal listen test audio resources/cmds/cmd-kitchen-lights-on.wav --require-wakeword
 ```
 
 ### 20.3 The review and tuning loop
@@ -1430,7 +1406,7 @@ opal listen --json test listen | jq -c '{intent_name, slot_values}'
 #!/usr/bin/env bash
 set -euo pipefail
 
-opal listen service health
+opal listen pipeline status
 opal listen test text "computer, turn on the kitchen light" --no-save --expect-intent light_turn_on
 opal listen test text "order a pizza"                       --no-save --expect-intent no_match
 opal listen test audio resources/cmds/cmd-cancel.wav        --no-save --expect-intent cancel
@@ -1482,7 +1458,7 @@ opal listen --json intent list \
 | `slot remove` fails | Phrases still use the slot. Remove or edit those phrases first. |
 | Profile `update` lost a list entry | List and map options replace the stored value. Pass the full set. |
 | `test audio` returns `no_wakeword` | You used `--require-wakeword` and the recording has no audible wakeword. Check with `-v`. |
-| `test listen` shows nothing | Check `service health`, `config setting list` (look at `audio_device`) and `pipeline status`. Debug-level stream events (audio levels, partials) are available via `GET /api/v1/recognition/stream?debug=true`. |
+| `test listen` shows nothing | Check `config setting list` (look at `audio_device`) and `pipeline status`. Debug-level stream events (audio levels, partials) are available via `GET /api/v1/recognition/stream?debug=true`. |
 | Commands get cut off | Raise `silence_end_ms` in the active profile, or set `use_stt_endpoint=false`. |
 | False wakeword triggers | Raise the wakeword threshold, add sound-alikes to `wakeword_distractors`, or set `wakeword_trigger final`. |
 | `vocabulary` warning in `doctor` | A phrase or alias uses a word the speech model doesn't know. Rephrase it or use a larger model. |
@@ -1519,11 +1495,11 @@ the current `ETag` automatically before sending the mutation (missing preconditi
 | `slot remove` | `DELETE /api/v1/slot/{id}` (If-Match) |
 | `slot value list` | `GET /api/v1/slot/{id}/value` |
 | `slot value add` | `POST /api/v1/slot/{id}/value` (+ `POST .../alias` per `--alias`) |
-| `slot value show` | `GET /api/v1/slot/{id}/value/{value_id}` |
+| `slot value show` | `GET /api/v1/slot/{id}/value` (resolves in the collection; item read retired) |
 | `slot value remove` | `DELETE /api/v1/slot/{id}/value/{value_id}` (If-Match) |
 | `slot alias list` | `GET /api/v1/slot/{id}/value/{value_id}/alias` |
 | `slot alias add` | `POST /api/v1/slot/{id}/value/{value_id}/alias` |
-| `slot alias show` | `GET /api/v1/slot/{id}/value/{value_id}/alias/{alias_id}` |
+| `slot alias show` | `GET /api/v1/slot/{id}/value/{value_id}/alias` (resolves in the collection; item read retired) |
 | `slot alias remove` | `DELETE /api/v1/slot/{id}/value/{value_id}/alias/{alias_id}` (If-Match) |
 | `profile list` | `GET /api/v1/profile/` |
 | `profile add` | `POST /api/v1/profile/` |
@@ -1531,10 +1507,10 @@ the current `ETag` automatically before sending the mutation (missing preconditi
 | `profile update` | `PATCH /api/v1/profile/{id}` (If-Match) |
 | `profile remove` | `DELETE /api/v1/profile/{id}` (If-Match) |
 | `profile activate` | `POST /api/v1/profile/{id}/activate` |
-| `config setting list` | `GET /api/v1/setting/` |
-| `config setting show` | `GET /api/v1/setting/{key}` |
-| `config setting set` | `PUT /api/v1/setting/{key}` (If-Match) |
-| `config setting remove` | `DELETE /api/v1/setting/{key}` (If-Match) |
+| `config setting list` | `GET /api/v1/config/setting/` |
+| `config setting show` | `GET /api/v1/config/setting/{key}` |
+| `config setting set` | `PUT /api/v1/config/setting/{key}` (If-Match) |
+| `config setting remove` | `DELETE /api/v1/config/setting/{key}` (If-Match) |
 | `test text` | `POST /api/v1/recognition/test_text` |
 | `test audio` | `POST /api/v1/recognition/test_audio` |
 | `test listen` | `GET /api/v1/recognition/stream` (SSE) |
@@ -1555,6 +1531,5 @@ the current `ETag` automatically before sending the mutation (missing preconditi
 | `config validate` | `POST /api/v1/config/validate` (live, or `{snapshot}` with `--in`) |
 | `config save` | `POST /api/v1/config/save` (`managed`, or `response` with `--out`) |
 | `config load` | `POST /api/v1/config/load` (If-Match; managed, or `{snapshot}` with `--in`) |
-| `service health` | `GET /api/v1/health/` |
 
 See the [User Guide](USER_GUIDE.md) for the REST API, configuration files and architecture.

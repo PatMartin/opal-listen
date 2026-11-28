@@ -135,22 +135,20 @@ const ROUTES = [
   ["remove_slot", "DELETE", "/api/v1/slot/{slot_id}", "slot remove", "slots"],
   ["list_slot_values", "GET", "/api/v1/slot/{slot_id}/value", "slot value list", "slots"],
   ["add_slot_value", "POST", "/api/v1/slot/{slot_id}/value", "slot value add", "slots"],
-  ["show_slot_value", "GET", "/api/v1/slot/{slot_id}/value/{value_id}", "slot value show", "slots"],
   ["remove_slot_value", "DELETE", "/api/v1/slot/{slot_id}/value/{value_id}", "slot value remove", "slots"],
-  ["list_slot_aliases", "GET", "/api/v1/slot/{slot_id}/value/{value_id}/alias", "slot alias list", "slots"],
-  ["add_slot_alias", "POST", "/api/v1/slot/{slot_id}/value/{value_id}/alias", "slot alias add", "slots"],
-  ["show_slot_alias", "GET", "/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}", "slot alias show", "slots"],
-  ["remove_slot_alias", "DELETE", "/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}", "slot alias remove", "slots"],
+  ["list_aliases", "GET", "/api/v1/slot/{slot_id}/value/{value_id}/alias", "slot alias list", "slots"],
+  ["add_alias", "POST", "/api/v1/slot/{slot_id}/value/{value_id}/alias", "slot alias add", "slots"],
+  ["remove_alias", "DELETE", "/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}", "slot alias remove", "slots"],
   ["opal_profile_list", "GET", "/api/v1/profile/", "profile list", "profiles"],
   ["opal_profile_create", "POST", "/api/v1/profile/", "profile add", "profiles"],
   ["opal_profile_get", "GET", "/api/v1/profile/{profile_id}", "profile show", "profiles"],
   ["opal_profile_patch", "PATCH", "/api/v1/profile/{profile_id}", "profile update", "profiles"],
   ["opal_profile_delete", "DELETE", "/api/v1/profile/{profile_id}", "profile remove", "profiles"],
   ["opal_profile_activate", "POST", "/api/v1/profile/{profile_id}/activate", "profile activate", "profiles"],
-  ["opal_setting_list", "GET", "/api/v1/setting/", "config setting list", "settings"],
-  ["opal_setting_get", "GET", "/api/v1/setting/{key}", "config setting show", "settings"],
-  ["opal_setting_put", "PUT", "/api/v1/setting/{key}", "config setting set", "settings"],
-  ["opal_setting_delete", "DELETE", "/api/v1/setting/{key}", "config setting remove", "settings"],
+  ["opal_setting_list", "GET", "/api/v1/config/setting/", "config setting list", "settings"],
+  ["opal_setting_get", "GET", "/api/v1/config/setting/{key}", "config setting show", "settings"],
+  ["opal_setting_put", "PUT", "/api/v1/config/setting/{key}", "config setting set", "settings"],
+  ["opal_setting_delete", "DELETE", "/api/v1/config/setting/{key}", "config setting remove", "settings"],
   ["test_recognition_text", "POST", "/api/v1/recognition/test_text", "test text", "test"],
   ["test_recognition_audio", "POST", "/api/v1/recognition/test_audio", "test audio", "test"],
   ["start_recognition", "POST", "/api/v1/recognition/start", "pipeline start", "pipeline"],
@@ -162,12 +160,10 @@ const ROUTES = [
   ["show_failed_utterance", "GET", "/api/v1/failed_utterance/{failed_utterance_id}", "failed show", "failed"],
   ["update_failed_utterance", "PATCH", "/api/v1/failed_utterance/{failed_utterance_id}", "failed update", "failed"],
   ["remove_failed_utterance", "DELETE", "/api/v1/failed_utterance/{failed_utterance_id}", "failed remove", "failed"],
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              ["get_performance_last", "GET", "/api/v1/performance/last", "service perf last", "perf"],
+  ["get_performance_last", "GET", "/api/v1/performance/last", "service perf last", "perf"],
   ["get_performance_summary", "GET", "/api/v1/performance/summary", "service perf summary", "perf"],
   ["get_performance_history", "GET", "/api/v1/performance/history", "service perf history", "perf"],
-  ["opal_health_get", "GET", "/api/v1/health/", "service health", "system"],
-  ["opal_health_live_get", "GET", "/api/v1/health/live", "service live", "system"],
-  ["opal_health_ready_get", "GET", "/api/v1/health/ready", "service ready", "system"],
+
   ["opal_config_save", "POST", "/api/v1/config/save", "config save", "config"],
   ["opal_config_load", "POST", "/api/v1/config/load", "config load", "config"],
   ["opal_config_validate", "POST", "/api/v1/config/validate", "config validate", "config"],
@@ -374,27 +370,17 @@ function statusBadge(s) {
 const VIEWS = {};
 
 VIEWS.system = async () => {
-  const [health, live, ready, svclog] = await Promise.allSettled([
-    api("GET", "/api/v1/health/"),
-    api("GET", "/api/v1/health/live"), api("GET", "/api/v1/health/ready"), api("GET", "/api/v1/service/log", { query: { lines: 20 } }),
+  const [status, svclog] = await Promise.allSettled([
+    api("GET", "/api/v1/recognition/status"),
+    api("GET", "/api/v1/service/log", { query: { lines: 20 } }),
   ]);
   const val = p => p.status === "fulfilled" ? p.value : null;
   const err = p => p.status === "rejected" ? `<p class="err">${esc(p.reason.message)}</p>` : "";
-  const h = val(health);
-  const details = (h && h.details) || {};
-  const probe = p => { const v = val(p); return v ? `${statusBadge(v.status)} <span class="muted">ready: ${cell(v.ready)}</span>` : ""; };
-  return `<h2>System</h2><div class="sub">Service identity, liveness, health checks and audio devices (all from the health report).</div>
-    ${card("Health report", ["opal_health_get"], err(health) + (h ? kv({name: h.name, version: h.version, api_version: h.api_version,
-      status: h.status, live: h.live, ready: h.ready, active_profile_id: h.active_profile_id,
-      checked_at: h.checked_at, uptime_seconds: h.uptime_seconds, pending_restart_fields: h.pending_restart_fields}) : ""))}
-    <div class="cols">
-      ${card("Liveness", ["opal_health_live_get"], err(live) + probe(live))}
-      ${card("Readiness", ["opal_health_ready_get"], err(ready) + probe(ready))}
-    </div>
-    ${card("Checks", ["opal_health_get"], h ? table(details.checks || [], [["name", "check"], ["status", "status", r => statusBadge(r.status)], ["detail", "detail"]]) + 
-      `<div class="row">${btn("Re-run", "refresh", {}, "ghost small")}</div>` : err(health))}
-    ${card("Audio input devices", ["opal_health_get"], err(health) +
-      table(details.audio_devices || [], [["index", "index"], ["name", "name"], ["max_input_channels", "channels"], ["default_sample_rate", "default rate"], ["is_default", "default"]], { empty: "No input devices." }))}
+  const st = val(status);
+  return `<h2>System</h2><div class="sub">Pipeline runtime state and the managed server process log.</div>
+    ${card("Pipeline status", ["show_recognition_status"], err(status) + (st ? kv({running: st.running, state: st.state,
+      provider: st.provider, profile_name: st.profile_name, audio_device: st.audio_device,
+      uptime_s: st.uptime_s, last_error: st.last_error}) : ""))}
     ${card("Server process", ["opal_service_start", "opal_service_stop", "opal_service_log"],
       `<div class="row">${btn("Start / restart", "svcStart")} ${btn("Stop", "svcStop", {}, "danger")}
         <label class="muted"><input type="checkbox" id="svcAppend"> append to log</label></div>` +
@@ -475,10 +461,10 @@ VIEWS.slots = async ([id]) => {
   const items = await api("GET", "/api/v1/slot/");
   const values = r => r.values.map(v => esc(v.value) + (v.aliases.length ? ` <span class="muted">(${v.aliases.map(a => esc(a.alias)).join(", ")})</span>` : "")).join(", ");
   return `<h2>Slots</h2><div class="sub">Slot types: <code>list</code> (values + aliases), <code>number</code> (spoken numbers), <code>text</code> (free text, needs open STT).</div>
-    ${opsLine(["list_slots", "create_slot", "show_slot", "update_slot", "remove_slot", "list_slot_values", "add_slot_value", "remove_slot_value", "list_slot_aliases", "add_slot_alias", "remove_slot_alias"])}
+    ${opsLine(["list_slots", "create_slot", "show_slot", "update_slot", "remove_slot", "list_slot_values", "add_slot_value", "remove_slot_value", "list_aliases", "add_alias", "remove_alias"])}
     ${card("Slots", ["list_slots"], table(items, [["id", "id"], ["name", "name"], ["slot_type", "type"], ["values", "values", values], ["description", "description"]],
       { rowAct: r => `data-act="go" data-to="#/slots/${r.id}"` }))}
-    ${card("Add slot", ["create_slot", "add_slot_value", "add_slot_alias"], `<form data-form="slotAdd">
+    ${card("Add slot", ["create_slot", "add_slot_value", "add_alias"], `<form data-form="slotAdd">
       <div class="row"><input name="name" placeholder="snake_case name" required>
         <select name="slot_type"><option>list</option><option>number</option><option>text</option></select>
         <input name="description" placeholder="description" style="flex:1"></div>
@@ -498,10 +484,10 @@ async function slotDetail(id) {
       <input name="description" value="${esc(slot.description || "")}" placeholder="description" style="flex:1">
       <button type="submit">Save</button> ${btn("Delete slot", "slotDelete", { id: slot.id, name: slot.name }, "danger")}</form>
       <p class="hint">A slot used by a phrase cannot be deleted (the change is validated first).</p>`)}
-    ${card("Values & aliases", ["list_slot_values", "list_slot_aliases", "add_slot_alias", "remove_slot_alias", "remove_slot_value"],
+    ${card("Values & aliases", ["list_slot_values", "list_aliases", "add_alias", "remove_alias", "remove_slot_value"],
       table(values, [["id", "id"], ["value", "value", r => `<b>${esc(r.value)}</b>`], ["aliases", "aliases (normalize to the value)", aliasCell]],
         { actions: r => btn("Aliases", "aliasList", { slot: slot.id, value: r.id }, "ghost small") + btn("Delete", "valueDelete", { slot: slot.id, id: r.id, name: r.value }, "danger small"), empty: "No values." }))}
-    ${card("Add value", ["add_slot_value", "add_slot_alias"], `<form data-form="valueAdd" data-id="${slot.id}" class="row">
+    ${card("Add value", ["add_slot_value", "add_alias"], `<form data-form="valueAdd" data-id="${slot.id}" class="row">
       <input name="value" placeholder="canonical value" required><input name="aliases" placeholder="aliases, comma separated" style="flex:1">
       <button type="submit">Add</button></form>`)}`;
 }
@@ -552,7 +538,7 @@ VIEWS.profiles = async ([id]) => {
 };
 
 VIEWS.settings = async () => {
-  const settings = await api("GET", "/api/v1/setting/");
+  const settings = await api("GET", "/api/v1/config/setting/");
   const rows = Object.entries(settings).map(([key, value]) => ({ key, value }));
   return `<h2>Settings</h2><div class="sub">Values are validated by type and range on save; changes are applied atomically via PATCH with the current ETag.</div>
     ${opsLine(["opal_setting_list", "opal_setting_get", "opal_setting_put", "opal_setting_delete"])}
@@ -716,15 +702,15 @@ const ACT = {
   slotDelete: async d => { confirmOr(`Delete slot '${d.name}'?`); await apiWithEtag("DELETE", `/api/v1/slot/${d.id}`); toast("slot deleted"); location.hash = "#/slots"; },
   valueDelete: async d => { confirmOr(`Delete value '${d.name}' and its aliases?`); await apiWithEtag("DELETE", `/api/v1/slot/${d.slot}/value/${d.id}`, { etagPath: `/api/v1/slot/${d.slot}/value` }); toast("value deleted"); render(); },
   aliasDelete: async d => { await apiWithEtag("DELETE", `/api/v1/slot/${d.slot}/value/${d.value}/alias/${d.id}`, { etagPath: `/api/v1/slot/${d.slot}/value/${d.value}/alias` }); toast("alias deleted"); render(); },
-  aliasList: async d => modal(`<h3>Aliases</h3>${op("list_slot_aliases")}${table(await api("GET", `/api/v1/slot/${d.slot}/value/${d.value}/alias`),
+  aliasList: async d => modal(`<h3>Aliases</h3>${op("list_aliases")}${table(await api("GET", `/api/v1/slot/${d.slot}/value/${d.value}/alias`),
     [["id", "id"], ["alias", "alias"], ["created_at", "created"]], { empty: "No aliases." })}<p>${btn("Close", "closeModal")}</p>`),
 
   profileActivate: async d => { const p = await apiWithEtag("POST", `/api/v1/profile/${d.id}/activate`); toast(`profile '${p.name}' is active`); render(); refreshHeader(); },
   profileDelete: async d => { confirmOr(`Delete profile '${d.name}'?`); await apiWithEtag("DELETE", `/api/v1/profile/${d.id}`); toast("profile deleted"); location.hash = "#/profiles"; },
 
-  settingGet: async d => modal(`<h3>Setting <code>${esc(d.key)}</code></h3>${op("opal_setting_get")}${kv(await api("GET", `/api/v1/setting/${enc(d.key)}`))}<p>${btn("Close", "closeModal")}</p>`),
-  settingSave: async d => { const s = await apiWithEtag("PUT", `/api/v1/setting/${enc(d.key)}`, { etagPath: "/api/v1/setting/", body: { value: $(`[data-setting="${d.key}"]`).value } }); toast(`${d.key} = ${s.value}`); render(); },
-  settingReset: async d => { await apiWithEtag("DELETE", `/api/v1/setting/${enc(d.key)}`, { etagPath: "/api/v1/setting/" }); toast(`${d.key} reset to default`); render(); },
+  settingGet: async d => modal(`<h3>Setting <code>${esc(d.key)}</code></h3>${op("opal_setting_get")}${kv(await api("GET", `/api/v1/config/setting/${enc(d.key)}`))}<p>${btn("Close", "closeModal")}</p>`),
+  settingSave: async d => { const s = await apiWithEtag("PUT", `/api/v1/config/setting/${enc(d.key)}`, { etagPath: "/api/v1/config/setting/", body: { value: $(`[data-setting="${d.key}"]`).value } }); toast(`${d.key} = ${s.value}`); render(); },
+  settingReset: async d => { await apiWithEtag("DELETE", `/api/v1/config/setting/${enc(d.key)}`, { etagPath: "/api/v1/config/setting/" }); toast(`${d.key} reset to default`); render(); },
 
   listenStart: async d => listenStart(d.debug === "1"),
   listenStop: async () => listenStop(),

@@ -359,7 +359,7 @@ class ListenerService:
     @property
     def snapshot(self) -> RuntimeSnapshot:
         if self._snapshot is None:
-            raise ServiceUnavailableError("configuration is not loaded (see /api/v1/health/)")
+            raise ServiceUnavailableError("configuration is not loaded (see POST /api/v1/config/validate)")
         return self._snapshot
 
     def reload(self) -> RuntimeSnapshot:
@@ -464,20 +464,6 @@ class ListenerService:
             return engine, snap
         except ProviderError:
             return None, snap
-
-    def engine_status(self) -> tuple[list[Engine], RuntimeSnapshot | None]:
-        """All engines selected by the active snapshot, for health checks (cached or transient)."""
-        snap = self._snapshot
-        if snap is None:
-            return [], None
-        engines = []
-        for name, role in (
-            (snap.wakeword_engine_name, "wakeword"),
-            (snap.transcription_engine_name, "transcription"),
-        ):
-            with contextlib.suppress(ProviderError):
-                engines.append(self._engines.cached(name) or self._engines.transient(name, role=role))
-        return engines, snap
 
     def _refiner_for(self, snapshot: RuntimeSnapshot) -> SttRefiner | None:
         return self._engines.refiner_for(snapshot)

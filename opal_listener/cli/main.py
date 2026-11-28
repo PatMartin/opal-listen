@@ -48,12 +48,10 @@ OPERATION_COMMANDS: dict[str, str] = {
     "remove_slot": "slot remove",
     "list_slot_values": "slot value list",
     "add_slot_value": "slot value add",
-    "show_slot_value": "slot value show",
     "remove_slot_value": "slot value remove",
-    "list_slot_aliases": "slot alias list",
-    "add_slot_alias": "slot alias add",
-    "show_slot_alias": "slot alias show",
-    "remove_slot_alias": "slot alias remove",
+    "list_aliases": "slot alias list",
+    "add_alias": "slot alias add",
+    "remove_alias": "slot alias remove",
     "opal_profile_list": "profile list",
     "opal_profile_create": "profile add",
     "opal_profile_get": "profile show",
@@ -81,7 +79,6 @@ OPERATION_COMMANDS: dict[str, str] = {
     "get_performance_last": "service perf last",
     "get_performance_summary": "service perf summary",
     "get_performance_history": "service perf history",
-    "opal_health_get": "service health",
     "opal_service_start": "service start",
     "opal_service_stop": "service stop",
     "opal_service_log": "service log",
@@ -131,13 +128,13 @@ def listen_gui(
     api = state(ctx).api
     url = f"{api.base_url}/ui/opal-listen.html"
     try:
-        api.get("/api/v1/health/live")
+        api.get("/api/v1/recognition/status")
     except Exception:
         parsed = urllib.parse.urlparse(api.base_url)
         launch_server(parsed.hostname or "127.0.0.1", parsed.port or 8000, None)
         for _ in range(100):  # ~10s for the server to come up
             try:
-                api.get("/api/v1/health/live")
+                api.get("/api/v1/recognition/status")
                 break
             except Exception:
                 time.sleep(0.1)

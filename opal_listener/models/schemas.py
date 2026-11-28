@@ -650,47 +650,6 @@ class OpalConfigValidation(BaseModel):
     warnings: list[OpalValidationIssue]
 
 
-# --- health / config -------------------------------------------------------------------------
-
-CheckStatus = Literal["ok", "warning", "error"]
-
-HealthStatus = Literal["ok", "degraded", "error"]
-
-
-class HealthCheckResult(BaseModel):
-    name: str
-    status: CheckStatus
-    detail: str
-
-
-class OpalHealthReport(BaseModel):
-    """Kernel OpalHealthReport (v3): identity + canonical status + live/ready + details.
-
-    Module-defined diagnostics (the check list and `audio_devices`) live under `details`
-    per the kernel's `x-opal-health-details` extension.
-    """
-
-    name: str
-    version: str
-    api_version: str
-    status: HealthStatus
-    live: bool
-    ready: bool
-    details: dict[str, Any]
-    active_profile_id: str | None = None
-    checked_at: datetime | None = None
-    uptime_seconds: float = Field(default=0.0, ge=0)
-    pending_restart_fields: list[str] = []
-
-
-class AudioDevice(BaseModel):
-    index: int
-    name: str
-    max_input_channels: int
-    default_sample_rate: float
-    is_default: bool
-
-
 # --- service lifecycle -----------------------------------------------------------------------
 
 

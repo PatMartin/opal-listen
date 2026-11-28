@@ -27,7 +27,7 @@ from opal_listener.service.settings_registry import (
 )
 from opal_listener.view.api.deps import get_service
 
-router = APIRouter(prefix="/api/v1/setting", tags=["config"])
+router = APIRouter(prefix="/api/v1/config/setting", tags=["config"])
 
 
 def _all_settings(session: Any) -> dict[str, str]:

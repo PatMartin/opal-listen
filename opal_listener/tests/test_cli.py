@@ -43,7 +43,7 @@ REQUIRED_COMMANDS = {
     "failed list", "test reaction",
     "service perf last", "service perf summary",
     "config validate", "config save", "config load",
-    "service health", "service start", "service stop", "service log", "gui",
+    "service start", "service stop", "service log", "gui",
     "reaction list", "reaction show", "reaction add", "reaction update", "reaction remove",
     "reaction enable", "reaction disable", "reaction log", "reaction path",
 }  # fmt: skip
@@ -60,7 +60,7 @@ def test_every_rest_mapping_points_to_a_real_command() -> None:
 def test_wakewords_commands(cli: CliHarness) -> None:
     assert cli("wakeword", "add", "Jarvis", "--threshold", "0.7").exit_code == 0
     names = [w["name"] for w in cli.json("wakeword", "list")]
-    assert names == ["computer", "jarvis"]
+    assert names == ["computer", "opal", "jarvis"]
     assert cli.json("wakeword", "show", "jarvis")["confidence_threshold"] == 0.7
     assert cli("wakeword", "update", "jarvis", "--disabled").exit_code == 0
     assert cli.json("wakeword", "show", "jarvis")["enabled"] is False
@@ -220,12 +220,12 @@ def test_config_commands(cli: CliHarness, tmp_path: Path) -> None:
 
     cli("wakeword", "add", "friday")
     assert cli("config", "load", "--in", str(snapshot_file), "--yes").exit_code == 0
-    assert [w["name"] for w in cli.json("wakeword", "list")] == ["computer"]
+    assert [w["name"] for w in cli.json("wakeword", "list")] == ["computer", "opal"]
 
     assert cli("config", "save").exit_code == 0  # managed snapshot
     cli("wakeword", "add", "friday")
     assert cli("config", "load", "--yes").exit_code == 0  # managed source
-    assert [w["name"] for w in cli.json("wakeword", "list")] == ["computer"]
+    assert [w["name"] for w in cli.json("wakeword", "list")] == ["computer", "opal"]
     assert cli("config", "load", input="n\n").exit_code == 1  # aborted
 
     bad = tmp_path / "bad.json"
@@ -235,14 +235,10 @@ def test_config_commands(cli: CliHarness, tmp_path: Path) -> None:
 
 
 def test_service_commands(cli: CliHarness) -> None:
-    health = cli("service", "health")
-    # service health exits non-zero when any check errors (e.g. missing vosk model)
-    assert "sqlite" in health.output and "overall" in health.output
-    result = cli("--json", "service", "health")
-    report = json.JSONDecoder().raw_decode(result.output)[0]
-    assert report["name"] == "opal-listen-svc"
-    assert isinstance(report["details"]["audio_devices"], list)
-    assert report["live"] is True
+    result = cli("--json", "pipeline", "status")
+    status = json.JSONDecoder().raw_decode(result.output)[0]
+    assert status["running"] is False
+    assert status["provider"] == "vosk"
 
 
 def test_service_stop_and_log_without_server(cli: CliHarness, tmp_path: Path, monkeypatch) -> None:
@@ -260,7 +256,7 @@ def test_service_stop_and_log_without_server(cli: CliHarness, tmp_path: Path, mo
 def test_unreachable_api_gives_friendly_error(monkeypatch: pytest.MonkeyPatch) -> None:
     from typer.testing import CliRunner
 
-    result = CliRunner().invoke(cli_app, ["listen", "--api-url", "http://127.0.0.1:9", "service", "health"])
+    result = CliRunner().invoke(cli_app, ["listen", "--api-url", "http://127.0.0.1:9", "pipeline", "status"])
     assert result.exit_code == 1
     assert "cannot reach the opal listener API" in result.output
 
@@ -349,12 +345,12 @@ def test_settings_set_wire_shape(cli: CliHarness, client: TestClient, monkeypatc
     puts = [c for c in calls if c[0] == "PUT"]
     assert len(puts) == 1
     _method, url, kw = puts[0]
-    assert url.endswith("/api/v1/setting/cooldown_ms")
+    assert url.endswith("/api/v1/config/setting/cooldown_ms")
     assert kw["headers"]["If-Match"].startswith('"')
     assert kw["json"] == {"value": "2500"}
     # the collection ETag was fetched first
-    etag_gets = [c for c in calls[: calls.index(puts[0])] if c[0] == "GET" and c[1].endswith("/api/v1/setting/")]
-    assert etag_gets, "expected a GET /api/v1/setting/ ETag probe before the PUT"
+    etag_gets = [c for c in calls[: calls.index(puts[0])] if c[0] == "GET" and c[1].endswith("/api/v1/config/setting/")]
+    assert etag_gets, "expected a GET /api/v1/config/setting/ ETag probe before the PUT"
     assert cli.json("config", "setting", "show", "--name", "cooldown_ms")["value"] == 2500
     # retired spellings are gone: multi-key patch, flat setting aliases
     assert cli("config", "setting", "update", "cooldown_ms=1").exit_code != 0

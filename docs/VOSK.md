@@ -26,7 +26,7 @@ Options:
 - **Download** a model from the [Vosk model catalog](https://alphacephei.com/vosk/models) and unzip
   it anywhere the service can read. There is no CLI command to download or unpack models.
 
-A valid model directory contains `am/` and `conf/` subdirectories — the `vosk_model` health check
+A valid model directory contains `am/` and `conf/` subdirectories — the provider check
 verifies exactly this.
 
 ## 2. Point the service at the model
@@ -144,9 +144,9 @@ opal listen config setting set --name wakeword_distractors --value "commuter,com
 ### Vocabulary caveat
 
 Vosk can only recognize words in the model's vocabulary. A wakeword containing an out-of-vocabulary
-word will **never trigger**. `opal listen service health` runs a `vocabulary` check covering
-wakeword tokens, grammar phrases and distractors, and warns about missing words — check it after
-adding wakewords or phrases, especially on the small model.
+word will **never trigger**. `opal listen config validate` compiles wakewords, grammar phrases and
+distractors and surfaces warnings — check it after adding wakewords or phrases, especially on the
+small model, and confirm recognition with `test audio` on a WAV file.
 
 ## 5. Command transcription
 
@@ -161,7 +161,7 @@ In `grammar` mode the grammar is rebuilt from the active intents, slots and wake
 config change, so newly added phrases are recognized without touching the model. Intents that use
 free-`text` slots need open vocabulary; in that case `grammar` mode falls back to `open` with a
 config warning. Grammar entries containing out-of-vocabulary words are dropped — another reason to
-watch the `vocabulary` health check.
+run `config validate` after phrase changes.
 
 The transcript's confidence is the mean per-word confidence (excluding `[unk]`); a profile's
 `confidence_thresholds.stt` value sets a minimum floor — a match whose transcript falls below it is
@@ -171,11 +171,12 @@ result) can also end the utterance early when the VAD's `use_stt_endpoint` is en
 ## 6. Verify the setup
 
 ```bash
-opal listen service health
+opal listen config validate
+opal listen pipeline status
 ```
 
-Relevant checks: `vosk_model` (path exists and looks like a model), `provider` (`vosk loaded`), and
-`vocabulary` (all wakeword/phrase words known to the model). Then exercise both roles end to end
+`config validate` compiles the stored configuration and reports errors/warnings; `pipeline status`
+shows `provider: vosk` and no `last_error`. Then exercise both roles end to end
 with a WAV file — no microphone needed:
 
 ```bash
@@ -207,8 +208,8 @@ changes accuracy, latency and the words available to you.
 | --- | --- |
 | `vosk_model` check fails | Path unset or wrong; the default `/resources/...` path usually does not exist outside the Linux deployment layout. Set `OPAL_LISTENER_VOSK_MODEL_PATH`, `vosk_model_path`, or a profile `model_paths.vosk_model` to a directory containing `am/` and `conf/`. |
 | `provider` check fails | The directory passed the path check but `vosk.Model()` could not load it — corrupt/incomplete extraction. Re-unpack the archive. |
-| `vocabulary` check warns | A wakeword, distractor or grammar word is missing from the model vocabulary; it can never be recognized. Rephrase, or switch to a larger model. |
+| `config validate` warns about unknown words | A wakeword, distractor or grammar word is missing from the model vocabulary; it can never be recognized. Rephrase, or switch to a larger model. |
 | Wakeword never fires | Out-of-vocabulary wakeword (see above), per-wakeword/profile threshold too high, `wakeword_trigger=final` on a clipped utterance, or an audio-level problem — check the SSE stream with `?debug=true`. |
 | False triggers on sound-alikes | Add the offending word(s) to `wakeword_distractors` and/or raise the wakeword's `confidence_threshold`. |
 | Commands misheard | With `stt_mode=grammar`, make sure the phrase exists as an intent phrase; unexpected phrasing decodes to the closest grammar entry or `[unk]`. Try `open` mode or a bigger model. |
-| `config validate` passes but audio fails | Validation compiles configuration only; `service health` performs the real model checks. |
+| `config validate` passes but audio fails | Validation compiles configuration only; run `test audio` on a WAV file to exercise the real model, and check `pipeline status` for `last_error`. |

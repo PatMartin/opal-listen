@@ -1,4 +1,4 @@
-"""FastAPI endpoint tests: CRUD, validation-before-apply, errors, settings, logs, performance, health."""
+"""FastAPI endpoint tests: CRUD, validation-before-apply, errors, settings, logs, performance."""
 
 from __future__ import annotations
 
@@ -20,14 +20,13 @@ def _etag(client: TestClient, path: str) -> str:
 
 
 def test_retired_info_routes(client: TestClient) -> None:
-    """v0.1.0 retires /api/v1/info/*; identity, liveness and readiness live in the health report."""
+    """v0.6.0 retires /api/v1/info/* and /api/v1/health/*; identity is implicit in the served API."""
     assert client.get("/api/v1/info/").status_code == 404
     assert client.get("/api/v1/info/ping").status_code == 404
-    report = client.get("/api/v1/health/").json()
-    assert report["name"] == "opal-listen-svc"
-    assert report["api_version"] == "v1"
-    assert report["live"] is True
-    assert report["ready"] == (report["status"] != "error")
+    assert client.get("/api/v1/health/").status_code == 404
+    assert client.get("/api/v1/health/live").status_code == 404
+    assert client.get("/api/v1/health/ready").status_code == 404
+    assert client.get("/api/v1/health/audio_devices").status_code == 404
 
 
 def test_web_ui_is_served(client: TestClient) -> None:
@@ -44,7 +43,7 @@ def test_openapi_does_not_pin_localhost(client: TestClient) -> None:
 
 def test_cors_allows_other_subnet_origins(client: TestClient) -> None:
     response = client.options(
-        "/api/v1/health/",
+        "/api/v1/recognition/status",
         headers={"Origin": "http://192.168.1.50:3000", "Access-Control-Request-Method": "GET"},
     )
     assert response.status_code == 200
@@ -64,10 +63,10 @@ def test_cors_origins_env_accepts_csv_and_json(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_seeded_configuration(client: TestClient) -> None:
-    assert [w["name"] for w in client.get("/api/v1/wakeword/").json()] == ["computer"]
+    assert [w["name"] for w in client.get("/api/v1/wakeword/").json()] == ["computer", "opal"]
     assert {i["name"] for i in client.get("/api/v1/intent/").json()} >= {"light_turn_on", "get_time"}
     assert _by_name(client, "/api/v1/profile/", "default")["is_active"] is True
-    settings = client.get("/api/v1/setting/").json()
+    settings = client.get("/api/v1/config/setting/").json()
     assert settings["cooldown_ms"] == "1500"
     # a fresh database starts with external event publication disabled
     assert settings["event_publication_enabled"] == "false"
@@ -103,7 +102,8 @@ def test_wakeword_crud(client: TestClient) -> None:
     assert client.delete(path, headers={"If-Match": etag}).status_code == 204
     assert client.get(path).status_code == 404
     result = client.post("/api/v1/recognition/test_text", json={"text": "hey opal what time is it"}).json()
-    assert result["wakeword"] is None
+    # the deleted "hey opal" wakeword no longer matches; the seeded "opal" wakeword still does
+    assert result["wakeword"] == "opal"
 
 
 def test_intent_and_phrase_crud(client: TestClient) -> None:
@@ -202,16 +202,11 @@ def test_slot_values_and_aliases(client: TestClient) -> None:
     assert client.get(f"/api/v1/slot/{slot['id']}").json()["values"][0]["aliases"][0]["alias"] == "crimson"
     assert len(client.get(f"/api/v1/slot/{slot['id']}/value/{value['id']}/alias").json()) == 1
 
+    # item reads are retired in v0.6.0: the collection GET above embeds aliases
+    # (the paths remain for DELETE, so the retired GETs answer 405)
     value_path = f"/api/v1/slot/{slot['id']}/value/{value['id']}"
-    shown = client.get(value_path)
-    assert shown.status_code == 200 and "etag" in shown.headers
-    assert shown.json()["value"] == "red" and shown.json()["aliases"][0]["alias"] == "crimson"
-    alias_path = f"{value_path}/alias/{alias['id']}"
-    shown_alias = client.get(alias_path)
-    assert shown_alias.status_code == 200 and "etag" in shown_alias.headers
-    assert shown_alias.json()["alias"] == "crimson"
-    assert client.get(f"/api/v1/slot/{slot['id']}/value/999").status_code == 404
-    assert client.get(f"{value_path}/alias/999").status_code == 404
+    assert client.get(value_path).status_code == 405
+    assert client.get(f"{value_path}/alias/{alias['id']}").status_code == 405
 
     intent = client.post(
         "/api/v1/intent/",
@@ -366,87 +361,107 @@ def test_profiles_activate_and_filters(client: TestClient) -> None:
 
 def test_setting_put_validation(client: TestClient) -> None:
     """Per-key PUT validation (v2: the atomic collection PATCH is retired)."""
-    etag = _etag(client, "/api/v1/setting/")
-    updated = client.put("/api/v1/setting/cooldown_ms", json={"value": "2500"}, headers={"If-Match": etag}).json()
+    etag = _etag(client, "/api/v1/config/setting/")
+    updated = client.put(
+        "/api/v1/config/setting/cooldown_ms", json={"value": "2500"}, headers={"If-Match": etag}
+    ).json()
     assert updated["value"] == 2500 and updated["configured_value"] == 2500
-    etag = _etag(client, "/api/v1/setting/")
+    etag = _etag(client, "/api/v1/config/setting/")
     assert (
-        client.put("/api/v1/setting/cooldown_ms", json={"value": "soon"}, headers={"If-Match": etag}).status_code == 422
+        client.put("/api/v1/config/setting/cooldown_ms", json={"value": "soon"}, headers={"If-Match": etag}).status_code
+        == 422
     )
     assert (
-        client.put("/api/v1/setting/not_a_setting", json={"value": "1"}, headers={"If-Match": etag}).status_code == 404
+        client.put("/api/v1/config/setting/not_a_setting", json={"value": "1"}, headers={"If-Match": etag}).status_code
+        == 404
     )
     updated = client.put(
-        "/api/v1/setting/auto_capture_failures", json={"value": "no"}, headers={"If-Match": etag}
+        "/api/v1/config/setting/auto_capture_failures", json={"value": "no"}, headers={"If-Match": etag}
     ).json()
     assert updated["value"] is False
-    assert client.put("/api/v1/setting/cooldown_ms", json={"value": "1500"}).status_code == 428  # no If-Match
-    stale = client.put("/api/v1/setting/cooldown_ms", json={"value": "1500"}, headers={"If-Match": '"stale-etag"'})
+    assert client.put("/api/v1/config/setting/cooldown_ms", json={"value": "1500"}).status_code == 428  # no If-Match
+    stale = client.put(
+        "/api/v1/config/setting/cooldown_ms", json={"value": "1500"}, headers={"If-Match": '"stale-etag"'}
+    )
     assert stale.status_code == 412
-    assert client.put("/api/v1/setting/cooldown_ms", json={}, headers={"If-Match": etag}).status_code == 422
+    assert client.put("/api/v1/config/setting/cooldown_ms", json={}, headers={"If-Match": etag}).status_code == 422
     # an invalid write is rejected: the value on record is unchanged
-    etag = _etag(client, "/api/v1/setting/")
-    bad = client.put("/api/v1/setting/event_publication_enabled", json={"value": "maybe"}, headers={"If-Match": etag})
+    etag = _etag(client, "/api/v1/config/setting/")
+    bad = client.put(
+        "/api/v1/config/setting/event_publication_enabled", json={"value": "maybe"}, headers={"If-Match": etag}
+    )
     assert bad.status_code == 422
-    settings = client.get("/api/v1/setting/").json()
+    settings = client.get("/api/v1/config/setting/").json()
     assert settings["event_publication_enabled"] == "false" and settings["cooldown_ms"] == "2500"
-    etag = _etag(client, "/api/v1/setting/")
-    restored = client.put("/api/v1/setting/cooldown_ms", json={"value": "1500"}, headers={"If-Match": etag}).json()
+    etag = _etag(client, "/api/v1/config/setting/")
+    restored = client.put(
+        "/api/v1/config/setting/cooldown_ms", json={"value": "1500"}, headers={"If-Match": etag}
+    ).json()
     assert restored["value"] == 1500
 
 
 def test_settings_collection_patch_is_retired(client: TestClient) -> None:
-    etag = _etag(client, "/api/v1/setting/")
-    assert client.patch("/api/v1/setting/", json={"cooldown_ms": "2500"}, headers={"If-Match": etag}).status_code in (
+    etag = _etag(client, "/api/v1/config/setting/")
+    assert client.patch(
+        "/api/v1/config/setting/", json={"cooldown_ms": "2500"}, headers={"If-Match": etag}
+    ).status_code in (
         404,
         405,
     )
 
 
 def test_settings_key_endpoints(client: TestClient) -> None:
-    """Per-key GET/PUT/DELETE /api/v1/setting/{key} (kernel opal_setting_*)."""
-    read = client.get("/api/v1/setting/cooldown_ms")
+    """Per-key GET/PUT/DELETE /api/v1/config/setting/{key} (kernel opal_setting_*)."""
+    read = client.get("/api/v1/config/setting/cooldown_ms")
     assert read.status_code == 200
     body = read.json()
     assert body["key"] == "cooldown_ms" and body["value"] == 1500  # native JSON, not stored string
     assert body["default"] == 1500 and body["is_default"] is True and body["pending_restart"] is False
     assert body["id"] and body["updated_at"]
-    assert client.get("/api/v1/setting/not_a_setting").status_code == 404
+    assert client.get("/api/v1/config/setting/not_a_setting").status_code == 404
 
-    etag = _etag(client, "/api/v1/setting/")
-    assert client.put("/api/v1/setting/cooldown_ms", json={"value": 4200}).status_code == 428
+    etag = _etag(client, "/api/v1/config/setting/")
+    assert client.put("/api/v1/config/setting/cooldown_ms", json={"value": 4200}).status_code == 428
     assert (
-        client.put("/api/v1/setting/cooldown_ms", json={"value": 4200}, headers={"If-Match": '"stale"'}).status_code
+        client.put(
+            "/api/v1/config/setting/cooldown_ms", json={"value": 4200}, headers={"If-Match": '"stale"'}
+        ).status_code
         == 412
     )
-    updated = client.put("/api/v1/setting/cooldown_ms", json={"value": 4200}, headers={"If-Match": etag})
+    updated = client.put("/api/v1/config/setting/cooldown_ms", json={"value": 4200}, headers={"If-Match": etag})
     assert updated.status_code == 200
     body = updated.json()
     assert body["value"] == 4200 and body["is_default"] is False
-    assert client.get("/api/v1/setting/").json()["cooldown_ms"] == "4200"
+    assert client.get("/api/v1/config/setting/").json()["cooldown_ms"] == "4200"
 
-    etag = _etag(client, "/api/v1/setting/")
-    assert client.put("/api/v1/setting/not_a_setting", json={"value": 1}, headers={"If-Match": etag}).status_code == 404
+    etag = _etag(client, "/api/v1/config/setting/")
     assert (
-        client.put("/api/v1/setting/cooldown_ms", json={"value": "soon"}, headers={"If-Match": etag}).status_code == 422
+        client.put("/api/v1/config/setting/not_a_setting", json={"value": 1}, headers={"If-Match": etag}).status_code
+        == 404
+    )
+    assert (
+        client.put("/api/v1/config/setting/cooldown_ms", json={"value": "soon"}, headers={"If-Match": etag}).status_code
+        == 422
     )
     assert (  # SettingUpdate is a strict {value} body
-        client.put("/api/v1/setting/cooldown_ms", json={"value": 1, "extra": 2}, headers={"If-Match": etag}).status_code
+        client.put(
+            "/api/v1/config/setting/cooldown_ms", json={"value": 1, "extra": 2}, headers={"If-Match": etag}
+        ).status_code
         == 422
     )
 
-    etag = _etag(client, "/api/v1/setting/")
-    assert client.delete("/api/v1/setting/not_a_setting", headers={"If-Match": etag}).status_code == 404
-    assert client.delete("/api/v1/setting/cooldown_ms").status_code == 428
-    assert client.delete("/api/v1/setting/cooldown_ms", headers={"If-Match": etag}).status_code == 204
-    body = client.get("/api/v1/setting/cooldown_ms").json()
+    etag = _etag(client, "/api/v1/config/setting/")
+    assert client.delete("/api/v1/config/setting/not_a_setting", headers={"If-Match": etag}).status_code == 404
+    assert client.delete("/api/v1/config/setting/cooldown_ms").status_code == 428
+    assert client.delete("/api/v1/config/setting/cooldown_ms", headers={"If-Match": etag}).status_code == 204
+    body = client.get("/api/v1/config/setting/cooldown_ms").json()
     assert body["value"] == 1500 and body["is_default"] is True
 
 
 def test_model_path_change_is_validated(client: TestClient) -> None:
-    etag = _etag(client, "/api/v1/setting/")
+    etag = _etag(client, "/api/v1/config/setting/")
     response = client.put(
-        "/api/v1/setting/vosk_model_path", json={"value": "/does/not/exist"}, headers={"If-Match": etag}
+        "/api/v1/config/setting/vosk_model_path", json={"value": "/does/not/exist"}, headers={"If-Match": etag}
     )
     assert response.status_code == 422
     assert "model directory not found" in json.dumps(response.json()["error"])
@@ -552,15 +567,6 @@ def test_failed_utterance_crud(client: TestClient) -> None:
     assert client.delete(f"/api/v1/failed_utterance/{created['id']}").status_code == 204
 
 
-def test_health_report(client: TestClient) -> None:
-    report = client.get("/api/v1/health/").json()
-    names = {c["name"] for c in report["details"]["checks"]}
-    assert {"sqlite", "migrations", "intents", "slots", "microphone", "listener"} <= names
-    assert report["status"] in ("ok", "degraded", "error")
-    assert isinstance(report["details"]["audio_devices"], list)
-    assert client.get("/api/v1/health/audio_devices").status_code == 404
-
-
 def test_pipeline_start_stop_idempotent(client: TestClient, fake_provider: type) -> None:
     from opal_listener.service.audio.capture import AudioCaptureError
 
@@ -585,37 +591,3 @@ def test_pipeline_start_stop_idempotent(client: TestClient, fake_provider: type)
     status = client.get("/api/v1/recognition/status").json()
     assert status["running"] is False
     assert status["provider"] == "fake"
-
-
-def test_health_probes(client: TestClient, monkeypatch) -> None:
-    import opal_listener.view.api.health as health_api
-    from opal_listener.service.health import run_health_checks
-
-    live = client.get("/api/v1/health/live")
-    assert live.status_code == 200
-    assert live.json()["status"] == "ok" and live.json()["ready"] is True
-
-    ready = client.get("/api/v1/health/ready")
-    assert ready.status_code in (200, 503)
-    assert ready.json()["ready"] == (ready.status_code == 200)
-
-    service = client.app.state.listener  # type: ignore[attr-defined]
-    monkeypatch.setattr(service.db, "ping", lambda: (_ for _ in ()).throw(RuntimeError("db gone")))
-    down = client.get("/api/v1/health/live")
-    assert down.status_code == 503
-    assert down.json()["status"] == "unavailable" and "db gone" in down.json()["details"]["error"]
-    monkeypatch.undo()
-
-    baseline = run_health_checks(service)
-    degraded = baseline.model_copy(update={"status": "degraded"})
-    monkeypatch.setattr(health_api, "run_health_checks", lambda svc: degraded)
-    resp = client.get("/api/v1/health/ready")
-    assert resp.status_code == 200 and resp.json()["status"] == "degraded"
-
-    failed = baseline.model_copy(
-        update={"status": "error", "details": {"checks": [{"name": "x", "status": "error", "detail": "boom"}]}}
-    )
-    monkeypatch.setattr(health_api, "run_health_checks", lambda svc: failed)
-    resp = client.get("/api/v1/health/ready")
-    assert resp.status_code == 503 and resp.json()["ready"] is False
-    assert resp.json()["details"]["failures"] == ["boom"]

@@ -1,4 +1,4 @@
-"""Shared schemas for the OPAL SUITE STANDARD v1.3 (correlation errors, health probes, cursor pages).
+"""Shared schemas for the OPAL SUITE STANDARD v1.3 (correlation errors, cursor pages).
 
 OpalError overrides __get_pydantic_json_schema__ to emit the exact inline
 shape the OPAL standard mandates (nested "error" object, JSON Schema 2020-12 ``type: [string, null]``
@@ -44,13 +44,6 @@ class OpalError(BaseModel):
     """Standard OPAL error envelope used for header/precondition/standard-level failures."""
 
     error: OpalErrorBody
-
-
-class OpalHealthProbe(BaseModel):
-    status: Literal["ok", "degraded", "unavailable"]
-    ready: bool
-    details: dict[str, Any] | None = None
-    version: str | None = None
 
 
 class OpalSettingsMap(BaseModel):
@@ -108,7 +101,4 @@ OPAL_PRECONDITION_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 OPAL_500_RESPONSE: dict[int | str, dict[str, Any]] = {
     500: {"model": OpalError, "description": "OPAL standard error"},
-}
-OPAL_503_RESPONSE: dict[int | str, dict[str, Any]] = {
-    503: {"model": OpalError, "description": "OPAL standard error"},
 }

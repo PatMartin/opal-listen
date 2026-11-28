@@ -12,12 +12,11 @@ import yaml
 
 from opal_listener.app_settings import get_app_settings
 from opal_listener.cli.client import CliError
-from opal_listener.cli.output import console, done, escape, print_json, render, state
+from opal_listener.cli.output import console, done, escape, print_json, state
 from opal_listener.service.errors import NotFoundError
 from opal_listener.service.lifecycle import ServiceProcessManager, stop_pid
 
 CONFIG = "/api/v1/config"
-HEALTH = "/api/v1/health"
 
 config_app = typer.Typer(help="Save, load and validate persistent configuration snapshots.", no_args_is_help=True)
 service_app = typer.Typer(help="Run, probe and inspect the server process.", no_args_is_help=True)
@@ -123,41 +122,6 @@ def config_validate(
         )
     if not report["valid"]:
         raise CliError("validation failed")
-
-
-STATUS_ICON = {
-    "ok": "[green]✓[/green]",
-    "warning": "[yellow]![/yellow]",
-    "degraded": "[yellow]![/yellow]",
-    "error": "[red]✗[/red]",
-}
-
-
-@service_app.command("health")
-def service_health(ctx: typer.Context) -> None:
-    """Aggregate health report: identity, status, live/ready and module diagnostics (details)."""
-    report = state(ctx).api.get(f"{HEALTH}/")
-    if state(ctx).json_output:
-        print_json(report)
-    else:
-        details = report.get("details") or {}
-        for check in details.get("checks", []):
-            console.print(f"{STATUS_ICON[check['status']]} {escape(check['name']):<16} {escape(str(check['detail']))}")
-        devices = details.get("audio_devices") or []
-        if devices:
-            render(
-                ctx,
-                devices,
-                ("index", "name", "max_input_channels", "default_sample_rate", "is_default"),
-                "Input devices",
-            )
-        console.print(f"overall: {STATUS_ICON.get(report['status'], report['status'])} {report['status']}")
-        console.print(
-            f"{report['name']} {report['version']} (api {report['api_version']}) "
-            f"live={report['live']} ready={report['ready']}"
-        )
-    if report["status"] == "error":
-        raise CliError("health check failed")
 
 
 # --- server process lifecycle --------------------------------------------------------------------

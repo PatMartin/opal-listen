@@ -169,7 +169,7 @@ On first start the server:
 
 1. Creates the data dir (`var/`).
 2. Runs the Alembic migrations on `var/opal_listener.db` (SQLite, WAL mode).
-3. Seeds the empty database from `opal_listener/config/*.yaml`: the wakeword `computer`, the
+3. Seeds the empty database from `opal_listener/config/*.yaml`: the wakewords `computer` and `opal`, the
    light/temperature/timer/time/cancel intents, the `room_name`/`temperature`/`duration_minutes` slots and
    the `default`, `noisy_room`, `car` and `kitchen` profiles.
 4. Compiles the configuration into a runtime snapshot.
@@ -188,14 +188,15 @@ Useful URLs:
 ### 2.6 Verify the installation
 
 ```bash
-opal listen service health
+opal listen pipeline status
 opal listen test text "computer, turn on the kitchen light"
 opal listen test audio opal_listener/tests/audio/fixtures/golden_kitchen_light_on.wav
 opal listen test listen             # live microphone, Ctrl-C to stop
 ```
 
-`service health` should show `✓` on every line. Microphone problems show as warnings, because text and
-audio-file tests still work without a microphone. A missing model shows as an error.
+`pipeline status` should report a `provider` with no `last_error`. A missing microphone only
+blocks live capture — text and audio-file tests still work without one. A missing model makes
+audio tests fail.
 
 ### 2.7 Access from other machines
 
@@ -204,7 +205,7 @@ The server listens on all interfaces by default. Find the Pi's address, then con
 ```bash
 hostname -I                                      # on the Pi
 export OPAL_LISTEN_API_URL=http://192.168.1.50:8000   # on your laptop
-opal listen service health
+opal listen pipeline status
 # browser: http://192.168.1.50:8000/ui/opal-listen.html
 ```
 
@@ -254,7 +255,7 @@ opal listen config setting set --name auto_start_listener --value true   # start
 ```bash
 cd opal_listener
 VOSK_MODELS_DIR=/path/to/models docker compose up -d --build
-opal listen service health
+opal listen pipeline status
 ```
 
 | Compose variable | Default | Purpose |
@@ -271,11 +272,11 @@ The container:
 - gets `/dev/snd` for the microphone
 - stores SQLite and the managed snapshot in the `listener_data` volume (`/data`)
 - reads `opal_listener/config` as its seed (`/config`, read-only)
-- has a health check on `/api/v1/health/live`
+- has a container health check on `/openapi.json` (`/api/v1/health/*` is retired in v0.6.0)
 
 ```bash
 docker compose logs -f listener
-docker compose exec listener opal listen service health
+docker compose exec listener opal listen pipeline status
 ```
 
 ### 2.10 Upgrading
@@ -285,7 +286,7 @@ git pull
 pip install -e ".[dev]"
 opal listen config save              # optional safety snapshot
 sudo systemctl restart opal-listen-svc # migrations run automatically on startup
-opal listen service health            # the "migrations" check shows the current revision
+opal listen service log --lines 20    # startup lines report the applied migration revision
 ```
 
 ---
@@ -343,7 +344,7 @@ The code is organized in three layers:
 | Layer | Package | Responsibility |
 |---|---|---|
 | View | `opal_listener/view/api/*`, `view/static/opal-listen.html` | Thin FastAPI routers (one per resource) and the single-file GUI |
-| Service | `opal_listener/service/*` | Business logic: runtime, pipeline, NLU, providers, audio, config snapshots, health |
+| Service | `opal_listener/service/*` | Business logic: runtime, pipeline, NLU, providers, audio, config snapshots |
 | Data | `opal_listener/data/*`, `opal_listener/models/*` | SQLite access, Alembic migrations, SQLModel tables, Pydantic schemas |
 
 The CLI (`opal_listener/cli/*`) is a pure HTTP client.
@@ -528,7 +529,7 @@ The managed configuration snapshot is a single JSON envelope in the data dir, re
 | Failure capture | With `auto_capture_failures=true`, `no_match` results from mic and audio sources are stored as failed utterances. Text tests are not captured. |
 | Bounded resources | Bounded audio and SSE queues, upload size limit, log retention. |
 | Atomic config loads | `config load` validates the whole snapshot first and requires `If-Match`; a failed apply rolls every table back, so the previous configuration is untouched. |
-| Health checks | SQLite, migrations, slots, intents, config warnings, provider, vocabulary, microphone, listener, disk. |
+| Pipeline diagnostics | Runtime state, recovery counters and `last_error` on `GET /api/v1/recognition/status`; `config validate` compiles stored configuration. |
 
 ---
 
@@ -830,14 +831,14 @@ loopback-deployment case the OPAL standard allows). Set `OPAL_LISTENER_API_TOKEN
 every API route:
 
 ```bash
-curl -s $API/api/v1/health/ -H "Authorization: Bearer $TOKEN"
+curl -s $API/api/v1/recognition/status -H "Authorization: Bearer $TOKEN"
 ```
 
 Missing/wrong credentials → `401` `OpalError` (`code: unauthorized`) with `WWW-Authenticate: Bearer`.
 `/docs`, `/redoc`, `/openapi.json` and `/ui` stay open so the console and API browser keep working. The
 browser `EventSource` used by `/api/v1/recognition/stream` cannot set headers, so that one route also
 accepts `?token=`. The CLI reads the same `OPAL_LISTENER_API_TOKEN` env var; the UI stores a token typed
-into the header form in `localStorage`. The token is env-only — it never appears in `GET /api/v1/setting/`,
+into the header form in `localStorage`. The token is env-only — it never appears in `GET /api/v1/config/setting/`,
 config snapshots, or responses.
 
 ### 5.2 Errors
@@ -860,7 +861,7 @@ Every error response uses the OPAL standard `OpalError` envelope:
 | `422` | `invalid_request` | Request validation, invalid correlation header/cursor, or the configuration would become invalid |
 | `428` | `precondition_required` | Missing/empty `If-Match` on a mutation that requires one |
 | `500` | `internal_error` | Unhandled server error |
-| `503` | `service_unavailable` | Listener provider/model unavailable; health probes return `OpalHealthProbe` instead |
+| `503` | `service_unavailable` | Listener provider/model unavailable |
 
 `details` carries the specifics where they exist (e.g. `unknown slot 'colour'`, per-field validation
 locations).
@@ -869,46 +870,30 @@ locations).
 
 ### 5.3 Service
 
-#### `GET /api/v1/health/` — aggregate health report
+The `/api/v1/health/*` report and probes are retired in v0.6.0. The service surface is the
+managed-server lifecycle (`POST /api/v1/service/start`, `POST /api/v1/service/stop`,
+`GET /api/v1/service/log`; §5.14) plus the pipeline runtime report:
 
-Kernel `OpalHealthReport`: service identity, canonical `status` (`ok` | `degraded` | `error`),
-`live`/`ready` flags, and module diagnostics under `details` (the check list and `audio_devices`).
+#### `GET /api/v1/recognition/status` — pipeline runtime status
 
-```bash
-curl -s $API/api/v1/health/
-```
-```json
-{"name": "opal-listen-svc", "version": "0.1.0", "api_version": "v1",
- "status": "ok", "live": true, "ready": true,
- "details": {"checks": [{"name": "sqlite", "status": "ok", "detail": "var/opal_listener.db"}],
-             "audio_devices": [{"index": 0, "name": "...", "max_input_channels": 2,
-                                "default_sample_rate": 48000.0, "is_default": true}]},
- "active_profile_id": "1", "checked_at": "2026-09-30T12:34:56.123456",
- "uptime_seconds": 12.4, "pending_restart_fields": ["auto_start_listener"]}
-```
-
-#### `GET /api/v1/health/live` — liveness probe
-
-Cheap check that the process is up and the database is reachable (`OpalHealthProbe`). Used by Docker.
+Runtime state (`stopped` | `starting` | `running` | `stopping` | `recovering` | `error`), the active
+provider, profile, device, counters, the last finalized result's latencies and `last_error` — this
+doubles as the service's liveness signal.
 
 ```bash
-curl -s $API/api/v1/health/live
+curl -s $API/api/v1/recognition/status
 ```
 ```json
-{"status": "ok", "ready": true, "version": "0.1.0"}
+{"running": false, "state": "stopped", "provider": "vosk", "profile_name": "default",
+ "audio_device": null, "capture_sample_rate": null, "started_at": null, "uptime_s": null,
+ "frames_processed": 0, "wakeword_detections": 0, "sessions": 0, "results": 0,
+ "audio_restarts": 0, "last_audio_level": null, "last_result_at": null, "last_error": null,
+ "recovery_attempts": 0, "recovery_retry_delay_s": null, "last_recovery_reason": null,
+ "last_capture_at": null, "metrics": {}}
 ```
 
-#### `GET /api/v1/health/ready` — readiness probe
-
-Full readiness: configuration compiles, the listener provider loads, etc. Returns 503 with
-`OpalHealthProbe` when the service cannot perform useful work.
-
-```bash
-curl -s $API/api/v1/health/ready
-```
-```json
-{"status": "ok", "ready": true, "version": "0.1.0"}
-```
+For configuration diagnostics run `POST /api/v1/config/validate` (§5.14); for a liveness probe any
+unauthenticated `GET` works — `/openapi.json` answers 200 whenever the HTTP stack is up.
 
 ### 5.4 Wakewords — `/api/v1/wakeword`
 
@@ -947,7 +932,7 @@ curl -s -X POST $API/api/v1/wakeword/ \
 {"name": "hey opal", "enabled": true, "confidence_threshold": 0.85, "id": 2, "created_at": "...", "updated_at": "..."}
 ```
 
-> Choose wakewords that are in the model vocabulary. `service health` warns about unknown words.
+> Choose wakewords that are in the model vocabulary. `test audio` fails on words the model does not know.
 > Two or three syllables work best.
 
 #### `GET /api/v1/wakeword/{wakeword_id}` — get one wakeword
@@ -1177,9 +1162,8 @@ curl -s -X POST $API/api/v1/slot/4/value -H 'Content-Type: application/json' -d 
 {"value": "red", "id": 20, "slot_id": 4, "created_at": "..."}
 ```
 
-#### `GET /api/v1/slot/{slot_id}/value/{value_id}` — get a value
-
-Returns the value (with its aliases) and an item `ETag`.
+The item read `GET /api/v1/slot/{slot_id}/value/{value_id}` is retired in v0.6.0 — the
+collection `GET .../value` response already embeds each value's aliases.
 
 #### `DELETE /api/v1/slot/{slot_id}/value/{value_id}` — delete a value (and its aliases)
 
@@ -1205,9 +1189,8 @@ curl -s -X POST $API/api/v1/slot/4/value/20/alias -H 'Content-Type: application/
   -d '{"alias": "crimson"}'
 ```
 
-#### `GET /api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` — get an alias
-
-Returns the alias and an item `ETag`.
+The item read `GET /api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` is retired in
+v0.6.0 — the alias's fields ride on the collection `GET .../alias` response.
 
 #### `DELETE /api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` — delete an alias
 
@@ -1298,17 +1281,17 @@ curl -s -X POST $API/api/v1/profile/2/activate | jq '{name, is_active}'
 
 ---
 
-### 5.8 Settings — `/api/v1/setting`
+### 5.8 Settings — `/api/v1/config/setting`
 
-See [4.2 Settings](#42-settings) for all keys. The collection (`GET /api/v1/setting/`) carries a
+See [4.2 Settings](#42-settings) for all keys. The collection (`GET /api/v1/config/setting/`) carries a
 strong `ETag` covering the whole settings map — every settings mutation (per-key `PUT`/`DELETE`)
 requires it as `If-Match`, and any successful change rotates it. Per-key routes
-`GET`/`PUT`/`DELETE /api/v1/setting/{key}` read, replace, or reset a single setting.
+`GET`/`PUT`/`DELETE /api/v1/config/setting/{key}` read, replace, or reset a single setting.
 
-#### `GET /api/v1/setting/` — all settings as a key → string map
+#### `GET /api/v1/config/setting/` — all settings as a key → string map
 
 ```bash
-curl -si $API/api/v1/setting/
+curl -si $API/api/v1/config/setting/
 ```
 ```json
 {
@@ -1323,16 +1306,16 @@ The response includes an `ETag` header (a strong, content-derived revision of th
 Fetch it first, then send it back as `If-Match` on `PATCH`:
 
 ```bash
-ETAG=$(curl -si $API/api/v1/setting/ | grep -i '^etag:' | cut -d' ' -f2 | tr -d '\r')
+ETAG=$(curl -si $API/api/v1/config/setting/ | grep -i '^etag:' | cut -d' ' -f2 | tr -d '\r')
 ```
 
 All 422 responses use the standard `OpalError` envelope — `{"error": {"code": "invalid_request",
 "message": "...", "details": "...", "request_id": ..., ...}}`.
 
-#### `GET /api/v1/setting/{key}` — one setting with lifecycle metadata
+#### `GET /api/v1/config/setting/{key}` — one setting with lifecycle metadata
 
 ```bash
-curl -s $API/api/v1/setting/cooldown_ms
+curl -s $API/api/v1/config/setting/cooldown_ms
 ```
 ```json
 {"key": "cooldown_ms", "value": 1500, "default": 1500, "is_default": true, "pending_restart": false}
@@ -1341,23 +1324,23 @@ curl -s $API/api/v1/setting/cooldown_ms
 `value` is returned in the setting's native JSON type. `default`/`is_default` come from the settings
 registry; `pending_restart` is always `false` — every setting hot-applies. Unknown key → `404`.
 
-#### `PUT /api/v1/setting/{key}` — replace one setting
+#### `PUT /api/v1/config/setting/{key}` — replace one setting
 
 Body is a strict `{"value": <v>}` object (unknown fields → `422`). Requires the settings-map `If-Match`
-(fetch it with `GET /api/v1/setting/` — the per-key `GET` does not carry an item ETag). The same validation applies; returns the `SettingRead` above.
+(fetch it with `GET /api/v1/config/setting/` — the per-key `GET` does not carry an item ETag). The same validation applies; returns the `SettingRead` above.
 
 ```bash
-curl -s -X PUT $API/api/v1/setting/cooldown_ms -H "If-Match: $ETAG" \
+curl -s -X PUT $API/api/v1/config/setting/cooldown_ms -H "If-Match: $ETAG" \
   -H 'Content-Type: application/json' -d '{"value": 1000}'
 ```
 
-#### `DELETE /api/v1/setting/{key}` — reset to the registry default
+#### `DELETE /api/v1/config/setting/{key}` — reset to the registry default
 
 Removes any override and writes the registry default back into the row; returns `204`. Requires the
 settings-map `If-Match`.
 
 ```bash
-curl -s -X DELETE $API/api/v1/setting/cooldown_ms -H "If-Match: $ETAG" -w '%{http_code}\n'
+curl -s -X DELETE $API/api/v1/config/setting/cooldown_ms -H "If-Match: $ETAG" -w '%{http_code}\n'
 ```
 
 CLI equivalents: `opal listen config setting show --name <key>`, `opal listen config setting set --name <key> --value <value>` (per-key PUT),
@@ -1665,78 +1648,13 @@ curl -s "$API/api/v1/performance/history?limit=10" | jq -r '.[] | "\(.id)\t\(.to
 
 ---
 
-### 5.13 Health — `/api/v1/health`
+### 5.13 Health — retired in v0.6.0
 
-#### `GET /api/v1/health/` — run all health checks
-
-The overall `status` is the worst check status (`ok` < `warning` < `error`).
-
-```bash
-curl -s $API/api/v1/health/
-```
-```json
-{
-  "status": "ok",
-  "checks": [
-    {"name": "sqlite", "status": "ok", "detail": "var/opal_listener.db"},
-    {"name": "migrations", "status": "ok", "detail": "revision 0001 (head 0001)"},
-    {"name": "slots", "status": "ok", "detail": "slots compile"},
-    {"name": "intents", "status": "ok", "detail": "6 intents, 52 phrase variants"},
-    {"name": "provider", "status": "ok", "detail": "vosk loaded"},
-    {"name": "vocabulary", "status": "ok", "detail": "all wakeword/phrase words are in the model vocabulary"},
-    {"name": "microphone", "status": "ok", "detail": "2 input device(s); using 'USB PnP Sound Device'"},
-    {"name": "listener", "status": "ok", "detail": "stopped"},
-    {"name": "disk", "status": "ok", "detail": "48213 MiB free"}
-  ],
-  "checked_at": "2026-09-30T09:30:00"
-}
-```
-
-| Check | Warns / errors when |
-|---|---|
-| `sqlite` | The database is unavailable |
-| `migrations` | The database revision is not the head revision |
-| `slot`, `intent` | The stored configuration does not compile (`intent` warns if there are no phrase variants) |
-| `config_warnings` | The compiler reported warnings |
-| `provider` | The provider or model cannot be loaded |
-| `vocabulary` | A wakeword, phrase or alias word is unknown to the model |
-| `microphone` | No input devices, or the configured device is not found |
-| `listener` | The pipeline is recovering or reports an error |
-| `disk` | Little free space in the data dir |
-
-#### Input devices — `details.audio_devices` in the health report
-
-The standalone `/api/v1/health/audio_devices` route is retired; the devices list rides inside
-`GET /api/v1/health/` under `details.audio_devices`:
-
-```bash
-curl -s $API/api/v1/health/ | jq '.details.audio_devices'
-```
-```json
-[
-  {"index": 0, "name": "bcm2835 Headphones", "max_input_channels": 0, "default_sample_rate": 44100.0, "is_default": false},
-  {"index": 2, "name": "USB PnP Sound Device: Audio (hw:2,0)", "max_input_channels": 1, "default_sample_rate": 48000.0, "is_default": true}
-]
-```
-
-Use `index` or a name substring as the `audio_device` setting.
-
-#### `GET /api/v1/health/live` / `GET /api/v1/health/ready` — OPAL standard probes
-
-Standard liveness/readiness probes (`OpalHealthProbe`: `status`, `ready`, optional `details`), suitable
-for container/orchestrator health checks. `live` is a cheap check (process + database reachability);
-`ready` runs the same checks as the doctor report above. Both return `200` with `status: ok` or
-`degraded` while serviceable, and `503` with `status: unavailable`, `ready: false` otherwise.
-
-```bash
-curl -s $API/api/v1/health/live
-curl -si $API/api/v1/health/ready   # -i to see the 503 on failure
-```
-```json
-{"status": "ok", "ready": true}
-```
-
----
+The `/api/v1/health/*` report and probes are retired: all three routes answer 404.
+Liveness is any unauthenticated `GET` (`/openapi.json`); runtime diagnostics live on
+`GET /api/v1/recognition/status` (§5.3) and `POST /api/v1/config/validate` (§5.14).
+Input devices are enumerated locally with `python -m sounddevice`, then selected with
+the `audio_device` setting.
 
 ### 5.14 Configuration snapshots — `/api/v1/config`
 
@@ -1957,12 +1875,12 @@ Exit codes:
 | Code | When |
 |---|---|
 | `0` | Success |
-| `1` | API error (4xx/5xx), server unreachable, invalid config, doctor errors, `--expect-intent` mismatch, declined confirmation |
+| `1` | API error (4xx/5xx), server unreachable, invalid config, `--expect-intent` mismatch, declined confirmation |
 | `2` | Invalid CLI usage (bad option or missing argument) |
 
 ```bash
 opal listen --json intent list | jq '.[].name'
-opal listen --api-url http://pi5.local:8000 service health
+opal listen --api-url http://pi5.local:8000 pipeline status
 OPAL_LISTEN_API_URL=http://pi5.local:8000 opal listen pipeline status
 ```
 
@@ -2255,24 +2173,8 @@ opal listen service start --port 8001 --data-dir /var/lib/opal
 opal listen service log           # last 10 lines (--lines N for more)
 opal listen service stop
 
-opal listen service health           # GET /api/v1/health/ (exit 1 on errors)
-curl -s http://localhost:8000/api/v1/health/live   # OPAL standard liveness probe (REST only)
-curl -si http://localhost:8000/api/v1/health/ready # OPAL standard readiness probe (REST only)
-```
-
-Example `doctor` output:
-
-```
-✓ sqlite           var/opal_listener.db
-✓ migrations       revision 0001 (head 0001)
-✓ slot            slots compile
-✓ intent          6 intents, 52 phrase variants
-✓ provider         vosk loaded
-✓ vocabulary       all wakeword/phrase words are in the model vocabulary
-! microphone       no audio input devices found
-✓ listener         stopped
-✓ disk             48213 MiB free
-overall: ! warning
+opal listen pipeline status            # GET /api/v1/recognition/status
+curl -s http://localhost:8000/openapi.json >/dev/null && echo up   # liveness probe
 ```
 
 ---
@@ -2358,8 +2260,8 @@ opal listen test text "computer make the kitchen lights crimson"
 opal listen test text "set the lounge lights to soft white"
 #   -> light_color {"room_name": "living_room", "color": "warm_white"}
 
-# 4. check the new words are known to the model
-opal listen service health
+# 4. check the new words are known to the model (runs the real engine)
+opal listen test audio opal_listener/tests/audio/fixtures/golden_kitchen_light_on.wav
 ```
 
 The same steps with the REST API:
@@ -2480,7 +2382,7 @@ curl -s -X POST $API/api/v1/profile/$(curl -s $API/api/v1/profile/ | jq '.[] | s
 ```bash
 # larger Vosk model for one profile only
 opal listen profile update default --model vosk_model=/models/vosk-model-en-us-0.22-lgraph
-opal listen service health                 # the provider check loads the model
+opal listen test audio opal_listener/tests/audio/fixtures/golden_kitchen_light_on.wav   # loads the model
 
 # faster-whisper second pass (pip install -e ".[whisper]")
 opal listen config setting set --name stt_refiner --value faster_whisper
@@ -2688,7 +2590,7 @@ Markers: `vosk` (needs the model on disk) and `slow` (noise tests).
 | `provider` or `vosk_model` check fails | Point `OPAL_LISTENER_VOSK_MODEL_PATH`, the `vosk_model_path` setting or a profile's `model_paths.vosk_model` at a directory that contains `am/` and `conf/`. |
 | `503 listener provider unavailable` | Same as above. The model cannot be loaded. |
 | `microphone` warning | Install `libportaudio2`. Check `arecord -l`. Add the user to the `audio` group. In Docker, check `/dev/snd` and `AUDIO_GID`. |
-| Wakeword never triggers | Watch `GET /api/v1/recognition/stream?debug=true`. If levels stay near -90 dBFS, choose another device with `service health` and `config setting set --name audio_device --value <index>`. Lower the wakeword threshold. |
+| Wakeword never triggers | Watch `GET /api/v1/recognition/stream?debug=true`. If levels stay near -90 dBFS, choose another device with `python -m sounddevice` and `config setting set --name audio_device --value <index>`. Lower the wakeword threshold. |
 | Triggers on similar words | Add them to `wakeword_distractors`. Raise the wakeword threshold or the profile's `wakeword` floor. |
 | Command cut off, or ends too late | Tune the active profile's `vad_settings`, e.g. `profile update default --vad silence_end_ms=900`. |
 | `vocabulary` warning | A phrase or alias uses a word that the model does not know. Rephrase it, or use a larger model. |
@@ -2746,9 +2648,6 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | GET | `/api/v1/failed_utterance/{failed_utterance_id}` | `show_failed_utterance` | `failed show` | Failed utterances |
 | PATCH | `/api/v1/failed_utterance/{failed_utterance_id}` | `update_failed_utterance` | `failed update` | Failed utterances |
 | DELETE | `/api/v1/failed_utterance/{failed_utterance_id}` | `remove_failed_utterance` | `failed remove` | Failed utterances |
-| GET | `/api/v1/health/` | `opal_health_get` | `service health` | System |
-| GET | `/api/v1/health/live` | `opal_health_live_get` | — | — |
-| GET | `/api/v1/health/ready` | `opal_health_ready_get` | — | — |
 | GET | `/api/v1/intent/` | `list_intents` | `intent list` | Intents |
 | POST | `/api/v1/intent/` | `create_intent` | `intent add` | Intents |
 | GET | `/api/v1/intent/{intent_id}` | `show_intent` | `intent show` | Intents |
@@ -2775,10 +2674,10 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | GET | `/api/v1/service/log` | `opal_service_log` | `service log` | Service |
 | POST | `/api/v1/service/start` | `opal_service_start` | `service start` | Service |
 | POST | `/api/v1/service/stop` | `opal_service_stop` | `service stop` | Service |
-| GET | `/api/v1/setting/` | `opal_setting_list` | `config setting list` | Settings |
-| GET | `/api/v1/setting/{key}` | `opal_setting_get` | `config setting show` | Settings |
-| PUT | `/api/v1/setting/{key}` | `opal_setting_put` | `config setting set` | Settings |
-| DELETE | `/api/v1/setting/{key}` | `opal_setting_delete` | `config setting remove` | Settings |
+| GET | `/api/v1/config/setting/` | `opal_setting_list` | `config setting list` | Settings |
+| GET | `/api/v1/config/setting/{key}` | `opal_setting_get` | `config setting show` | Settings |
+| PUT | `/api/v1/config/setting/{key}` | `opal_setting_put` | `config setting set` | Settings |
+| DELETE | `/api/v1/config/setting/{key}` | `opal_setting_delete` | `config setting remove` | Settings |
 | GET | `/api/v1/slot/` | `list_slots` | `slot list` | Slots |
 | POST | `/api/v1/slot/` | `create_slot` | `slot add` | Slots |
 | GET | `/api/v1/slot/{slot_id}` | `show_slot` | `slot show` | Slots |
@@ -2786,12 +2685,10 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | DELETE | `/api/v1/slot/{slot_id}` | `remove_slot` | `slot remove` | Slots |
 | GET | `/api/v1/slot/{slot_id}/value` | `list_slot_values` | `slot value list` | Slots |
 | POST | `/api/v1/slot/{slot_id}/value` | `add_slot_value` | `slot value add` | Slots |
-| GET | `/api/v1/slot/{slot_id}/value/{value_id}` | `show_slot_value` | `slot value show` | Slots |
 | DELETE | `/api/v1/slot/{slot_id}/value/{value_id}` | `remove_slot_value` | `slot value remove` | Slots |
-| GET | `/api/v1/slot/{slot_id}/value/{value_id}/alias` | `list_slot_aliases` | `slot alias list` | Slots |
-| POST | `/api/v1/slot/{slot_id}/value/{value_id}/alias` | `add_slot_alias` | `slot alias add` | Slots |
-| GET | `/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` | `show_slot_alias` | `slot alias show` | Slots |
-| DELETE | `/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` | `remove_slot_alias` | `slot alias remove` | Slots |
+| GET | `/api/v1/slot/{slot_id}/value/{value_id}/alias` | `list_aliases` | `slot alias list`, `slot alias show` | Slots |
+| POST | `/api/v1/slot/{slot_id}/value/{value_id}/alias` | `add_alias` | `slot alias add` | Slots |
+| DELETE | `/api/v1/slot/{slot_id}/value/{value_id}/alias/{alias_id}` | `remove_alias` | `slot alias remove` | Slots |
 | GET | `/api/v1/wakeword/` | `list_wakewords` | `wakeword list` | Wakewords |
 | POST | `/api/v1/wakeword/` | `create_wakeword` | `wakeword add` | Wakewords |
 | GET | `/api/v1/wakeword/{wakeword_id}` | `show_wakeword` | `wakeword show` | Wakewords |

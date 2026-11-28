@@ -28,7 +28,7 @@ def test_shipped_config_compiles_without_errors() -> None:
     assert report.ok, report.errors
     assert snapshot is not None
     assert snapshot.profile_name == "default"
-    assert snapshot.wakewords == ("computer",)
+    assert snapshot.wakewords == ("computer", "opal")
 
 
 def test_every_shipped_profile_compiles() -> None:

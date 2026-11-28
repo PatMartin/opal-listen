@@ -141,14 +141,13 @@ Start a managed background server:
 
 ```bash
 opal listen service start
-opal listen service health
 opal listen pipeline status
 ```
 
 The start result reports a PID and log location. If the service is still
-initializing, repeat `service health` after a few seconds. The health report should be
-`ok` (or `degraded`). The pipeline should show `running: false`: starting the service
-does **not** start the microphone by default.
+initializing, repeat `pipeline status` after a few seconds; the v0.6.0 contract retires
+the health report — `pipeline status` is the runtime signal. The pipeline should show
+`running: false`: starting the service does **not** start the microphone by default.
 
 The managed process writes `logs/opal_listen.log` and `logs/opal_listen.pid`.
 Use the same working directory to manage it. Inspect startup errors with:
@@ -329,18 +328,16 @@ opal listen config setting set --name vosk_model_path \
   --value "$HOME/models/vosk-model-small-en-us-0.15"
 opal listen config setting set --name listener_provider --value vosk
 opal listen config setting show --name listener_provider
-opal listen service health
 opal listen test audio \
   opal_listener/tests/audio/fixtures/golden_kitchen_light_on.wav \
   --require-wakeword --expect-intent light_turn_on
 opal listen service perf last
 ```
 
-Verify the provider is `vosk`, the health checks show the model/provider loaded,
-and the WAV result has `wakeword: "computer"`, `intent_name: "light_turn_on"` and
-`room_name: "kitchen"`. Readiness can be `degraded` solely because no microphone
-exists; that does not prevent WAV testing. A missing model causes health/readiness
-errors but does not prevent the earlier text examples.
+Verify the provider is `vosk` in `pipeline status`, and the WAV result has
+`wakeword: "computer"`, `intent_name: "light_turn_on"` and
+`room_name: "kitchen"`. A missing model makes the audio test fail but does not
+prevent the earlier text examples.
 
 The WAV fixture is included in the source checkout, not installed as package
 data. WAV input must be **16-bit PCM**, mono or stereo, 8-96 kHz; the service
@@ -365,7 +362,7 @@ to the **service machine**. The CLI streams that machine's microphone results;
 it does not capture your client's microphone remotely.
 
 ```bash
-opal listen service health
+python -m sounddevice                              # list the service machine's input devices
 opal listen config setting show --name audio_device
 opal listen test listen --count 1 --duration 30 --verbose
 opal listen pipeline status
@@ -434,7 +431,7 @@ Third-party listener providers register the Python entry-point group
 `opal_listener.providers`; package installation is outside the module CLI.
 After installing a compatible provider into the service environment, restart the
 service, set `listener_provider` to its registered name with `config setting set`,
-and verify it with `service health` and a real audio test. Do not assume a generic
+and verify it with `pipeline status` and a real audio test. Do not assume a generic
 shared-contract engine command exists here. See the
 [provider architecture](USER_GUIDE.md#32-components) and
 [registry implementation](../opal_listener/service/providers/registry.py).
@@ -449,7 +446,7 @@ and restart the managed service before selecting it:
 ```bash
 python -m pip install -e ".[whisper]"
 opal listen service start --append
-opal listen service health
+opal listen pipeline status
 opal listen config setting set --name whisper_model --value tiny.en
 opal listen config setting set --name whisper_compute_type --value int8
 opal listen config setting set --name stt_refiner --value faster_whisper
@@ -523,7 +520,7 @@ To start it again:
 
 ```bash
 opal listen service start --append
-opal listen service health
+opal listen pipeline status
 ```
 
 `service start` also **restarts an already managed server**; there is no separate
@@ -548,14 +545,14 @@ assume managed stop controls an untracked foreground server.
 | --- | --- | --- |
 | `opal` not found | Wrong shell/environment or project not installed | Activate this checkout's virtual environment and repeat the source installation. |
 | Dependency install or `venv` fails | Unsupported Python or missing OS venv support | Use Python 3.11-3.13 and install the matching OS venv/pip packages. |
-| CLI cannot reach service | Service stopped, still starting, crashed, or wrong URL | Start it, retry `service live`, check `service log`, and align `OPAL_LISTEN_API_URL` with the selected port. |
+| CLI cannot reach service | Service stopped, still starting, crashed, or wrong URL | Start it, retry `pipeline status`, check `service log`, and align `OPAL_LISTEN_API_URL` with the selected port. |
 | Address already in use | Another server owns the port | Do not start both foreground and managed servers on one port. Stop only your own server or choose another port and CLI URL. |
-| Text works but health/readiness fails | Vosk model missing | Configure the extracted model path as in the WAV example. Liveness is not a model-readiness check. |
+| Text works but audio fails | Vosk model missing | Configure the extracted model path as in the WAV example. |
 | Changing the model environment variable has no effect | SQLite already stores a model path, or a profile overrides it | Set `vosk_model_path` with the CLI; inspect the active profile's `modules["opal-listen"].model_paths.vosk_model`. |
 | `not a Vosk model` / missing `am/` or `conf/` | Path points at a ZIP or its parent directory | Select the extracted model directory itself, readable by the service user. |
 | `NO MATCH` yet exit status is 0 | A recognition miss is a valid diagnostic result | Use `--expect-intent` to enforce the expected result; inspect verbose output, enabled intents/slots and active profile. |
 | HTTP 413 / invalid WAV | Upload too large or unsupported encoding | Use 16-bit PCM WAV under the default 10 MiB cap; MP3 and float WAV are not supported. |
-| No microphone / PortAudio error | No input, missing runtime, permissions, or wrong device | Install `libportaudio2`, check host input permissions/settings, inspect devices with `service health`, and select an actual `audio_device`. WAV/text remain usable without hardware. |
+| No microphone / PortAudio error | No input, missing runtime, permissions, or wrong device | Install `libportaudio2`, check host input permissions/settings, inspect devices with `python -m sounddevice`, and select an actual `audio_device`. WAV/text remain usable without hardware. |
 | Unknown option or command from older docs | CLI renamed or global option misplaced | Use `config setting set --name ... --value ...`; place `--json`/`--api-url` after `listen`, before the group. Consult `tree --ascii` and per-command help. |
 | Edit YAML but service stays unchanged | YAML only seeds an empty database | Use catalog/configuration CLI commands; restarting does not overwrite existing catalogs from YAML. |
 | HTTP 401 on normal commands | Server token and CLI environment differ | Supply the same `OPAL_LISTENER_API_TOKEN` to both. Never put credentials in snapshots or committed examples. |

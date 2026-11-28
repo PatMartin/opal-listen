@@ -25,5 +25,5 @@ ENV OPAL_LISTENER_DATA_DIR=/data \
 USER opal
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://localhost:8000/healthz || exit 1
+    CMD curl -fsS http://localhost:8000/openapi.json || exit 1
 CMD ["opal-listen-svc"]

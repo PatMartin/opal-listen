@@ -144,9 +144,9 @@ rules:
     matched_intent = None
     try:
         print("waiting for opal-say ...")
-        wait_health(f"{SAY_BASE}/api/v1/health/", say_proc)
+        wait_health(f"{SAY_BASE}/openapi.json", say_proc)
         print("waiting for opal-event ...")
-        wait_health(f"{EVENT_BASE}/api/v1/health/", event_proc)
+        wait_health(f"{EVENT_BASE}/openapi.json", event_proc)
 
         # opal-say leg: verify it produces a nonempty WAV (also usable as capture input).
         gen = httpx.post(
@@ -202,9 +202,9 @@ rules:
         service._source_factory = lambda snapshot_settings: FeedSource(feed)
 
         with TestClient(create_app(settings, service)) as client:
-            etag = client.get("/api/v1/setting/").headers["etag"]
+            etag = client.get("/api/v1/config/setting/").headers["etag"]
             put = client.put(
-                "/api/v1/setting/intent_dispatch",
+                "/api/v1/config/setting/intent_dispatch",
                 json={"value": "event"},
                 headers={"If-Match": etag},
             )

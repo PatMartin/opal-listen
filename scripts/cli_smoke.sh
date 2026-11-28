@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 # Activate the virtualenv (Linux path first, Windows Git Bash path second)
 source .venv/bin/activate 2>/dev/null || source .venv/Scripts/activate
 
-# --- Health and identity ---
-opal listen service health
+# --- Pipeline status (the v0.6.0 contract retires the health report) ---
+opal listen pipeline status
 
 # --- Catalog reads ---
 opal listen wakeword list

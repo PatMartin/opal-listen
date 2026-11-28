@@ -117,10 +117,10 @@ Keep it running. In another terminal, from the repository directory:
 ~~~bash
 source .venv/bin/activate
 
-opal listen service health
+opal listen pipeline status
 ~~~
 
-On first start, the service migrates its SQLite database (by default `var/opal_listener.db`) and seeds the supplied YAML catalogs. You'll have a `computer` wakeword, lights/timer/temperature/time/cancel intents, room and numeric slots, and four sample profiles.
+On first start, the service migrates its SQLite database (by default `var/opal_listener.db`) and seeds the supplied YAML catalogs. You'll have `computer` and `opal` wakewords, lights/timer/temperature/time/cancel intents, room and numeric slots, and four sample profiles.
 
 **Open in your browser:**
 
@@ -324,7 +324,7 @@ Every command talks to the REST server. That keeps the server, web UI, and CLI w
 
 ### Use case 1: Make sure "computer" really means "computer"
 
-Begin with wakewords. The built-in `computer` wakeword is enabled after the first seed.
+Begin with wakewords. The built-in `computer` and `opal` wakewords are enabled after the first seed.
 
 ~~~bash
 opal listen wakeword list
@@ -401,10 +401,10 @@ Put a lock on that behavior with an expectation — the command exits nonzero on
 opal listen test text "set the kitchen lights to cozy" \
   --expect-intent light_color
 
-opal listen service health
+opal listen test audio resources/cmds/cmd-kitchen-lights-on.wav --require-wakeword
 ~~~
 
-The health report checks that the loaded speech model knows the new vocabulary. **A text test can pass even when audio recognition struggles with an unknown word.** A larger Vosk model or different phrasing may help.
+A recorded-audio test exercises the real speech model end to end. **A text test can pass even when audio recognition struggles with an unknown word.** A larger Vosk model or different phrasing may help.
 
 #### The tiny phrase language
 
@@ -511,7 +511,9 @@ Useful VAD settings include `energy_threshold_dbfs` (minimum speech energy), `no
 When recognition fails, it's easy to blame the AI. Usually the first question is simpler: **Did the microphone hear you?**
 
 ~~~bash
-opal listen service health
+# List the host's input devices (device enumeration is local, not a REST call).
+python -c "import sounddevice; print(sounddevice.query_devices())"
+
 opal listen config setting list
 
 # Select an input device by index or a substring of its name.
@@ -778,8 +780,8 @@ snapshot with `opal listen config load` after reading the prompt.
 
 | What you want | Command |
 | --- | --- |
-| "Is it running?" | `opal listen service health` |
-| "Which microphone?" | `opal listen service health` |
+| "Is it running?" | `opal listen pipeline status` |
+| "Which microphone?" | `python -c "import sounddevice; print(sounddevice.query_devices())"` |
 | "Why didn't that wake me?" | `GET /api/v1/recognition/stream?debug=true` |
 | "Understand this sentence?" | `opal listen test text "..."` |
 | "Re-run recorded speech?" | `opal listen test audio recording.wav --require-wakeword` |

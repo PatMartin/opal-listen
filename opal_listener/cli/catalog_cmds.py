@@ -16,7 +16,7 @@ WAKEWORDS = "/api/v1/wakeword/"
 INTENTS = "/api/v1/intent/"
 SLOTS = "/api/v1/slot/"
 PROFILES = "/api/v1/profile/"
-SETTINGS = "/api/v1/setting/"
+SETTINGS = "/api/v1/config/setting/"
 
 wakewords_app = typer.Typer(help="Manage wakewords.", no_args_is_help=True)
 intents_app = typer.Typer(help="Manage intents and training phrases.", no_args_is_help=True)
@@ -325,10 +325,10 @@ def slot_values_show(
     slot: str = typer.Argument(..., help="Name or id"),
     value: str = typer.Argument(..., help="Value or value id"),
 ) -> None:
-    """Show a slot value."""
+    """Show a slot value (resolved from `list_slot_values`; the item read is retired)."""
     api = state(ctx).api
     item = api.resolve(SLOTS, slot)
-    render_kv(ctx, api.get(f"{SLOTS}{item['id']}/value/{_value(api, item, value)['id']}"))
+    render_kv(ctx, _value(api, item, value))
 
 
 @slot_values_app.command("remove")
@@ -381,13 +381,12 @@ def slot_aliases_show(
     value: str = typer.Argument(..., help="Value or value id"),
     alias: str = typer.Argument(..., help="Alias or alias id"),
 ) -> None:
-    """Show a slot value alias."""
+    """Show a slot value alias (resolved from `list_aliases`; the item read is retired)."""
     api = state(ctx).api
     item = api.resolve(SLOTS, slot)
     target = _value(api, item, value)
     base = f"{SLOTS}{item['id']}/value/{target['id']}/alias"
-    found = api.resolve(base, alias, key="alias")
-    render_kv(ctx, api.get(f"{base}/{found['id']}"))
+    render_kv(ctx, api.resolve(base, alias, key="alias"))
 
 
 @slot_aliases_app.command("remove")

@@ -28,7 +28,7 @@ COVERAGE
     step FAIL the coverage check; operations whose steps were all skipped are reported as skipped.
 
 WHAT IS VERIFIED (per group)
-    health      service health (/api/v1/health/), live/ready probes via direct REST (no CLI commands)
+    service     recognition-status reachability probe via direct REST (the health ops are retired in v0.6.0)
     settings    list, set, show, remove (valid value, rejected invalid value and unknown key, restored)
     wakewords   add, list, show, update (threshold/disabled)
     slots       add with value, value add with alias, add-alias, list, set, values, aliases, update
@@ -292,37 +292,12 @@ def expect(condition: bool, message: str) -> None:
 # Steps run top to bottom. Each returns a short description of what it verified.
 
 
-@step("service health", "opal_health_get")
-def _doctor(t: CliRestTest) -> str:
-    call = t.run("service", "health")
-    report = parse_json(call)
-    expect(isinstance(report, dict) and report.get("checks"), "health report has no checks")
-    expect(call.exit_code == (1 if report["status"] == "error" else 0), "exit code does not match status")
-    checks = {c["name"]: c["status"] for c in report["checks"]}
-    t.state["model_ok"] = checks.get("vosk_model") == "ok"
-    problems = [f"{n}={s}" for n, s in checks.items() if s != "ok"]
-    return f"overall {report['status']}" + (f" ({', '.join(problems)})" if problems else "")
-
-
-@step("health live (REST)", "opal_health_live_get")
-def _live(t: CliRestTest) -> str:
-    # liveness/readiness probes have no CLI command (they exist for external monitors)
-    probe = http_get_json(f"{t.api_url}/api/v1/health/live")
-    expect(probe.get("status") == "ok", f"unexpected probe {probe}")
-    return f"status {probe['status']}"
-
-
-@step("health ready (REST)", "opal_health_ready_get")
-def _ready(t: CliRestTest) -> str:
-    try:
-        probe = http_get_json(f"{t.api_url}/api/v1/health/ready")
-    except urllib.error.HTTPError as exc:
-        # a server that is not ready answers HTTP 503 with the probe as the error body
-        probe = json.loads(exc.read())
-        expect("ready" in probe, f"expected a probe body on 503: {probe}")
-        return "not ready (HTTP 503, probe body returned)"
-    expect(probe.get("ready") is True and probe.get("status") in ("ok", "degraded"), f"unexpected probe {probe}")
-    return f"status {probe['status']}"
+@step("service reachable (REST)", "show_recognition_status")
+def _reachable(t: CliRestTest) -> str:
+    # v0.6.0 retires the health probes; pipeline status doubles as the service liveness signal.
+    status = http_get_json(f"{t.api_url}/api/v1/recognition/status")
+    expect(isinstance(status.get("running"), bool) and "provider" in status, f"unexpected status {status}")
+    return f"state {status['state']}, provider {status['provider']}"
 
 
 @step("config setting list", "opal_setting_list")
@@ -405,7 +380,7 @@ def _slot_add_value(t: CliRestTest) -> str:
 
 @step("slot add-alias", "add_alias", requires=("slot add",))
 def _slot_add_alias(t: CliRestTest) -> str:
-    created = t.ok("slot", "add-alias", t.slot, "red", "crimson")
+    created = t.ok("slot", "alias", "add", t.slot, "red", "crimson")
     expect(created["alias"] == "crimson", f"unexpected alias {created}")
     return "alias 'crimson' -> 'red'"
 
@@ -565,9 +540,11 @@ def _profile_remove(t: CliRestTest) -> str:
 def _test_audio(t: CliRestTest) -> str:
     if not t.wav.exists():
         raise Skip(f"WAV fixture not found: {t.wav}")
-    if not t.state.get("model_ok"):
-        raise Skip("server reports no usable Vosk model (see 'service health')")
-    result = t.ok("test", "audio", str(t.wav), "--require-wakeword", timeout=180)
+    call = t.run("test", "audio", str(t.wav), "--require-wakeword", timeout=180)
+    if call.exit_code != 0 and ("model" in call.flat.lower() or "vosk" in call.flat.lower()):
+        raise Skip(f"no usable speech model on this server: {_tail(call.flat)}")
+    expect(call.exit_code == 0, f"expected exit code 0, got {call.exit_code}: {_tail(call.flat)}")
+    result = parse_json(call)
     expect({"wakeword", "transcript", "intent_name", "total_latency_ms"} <= set(result), f"incomplete {result}")
     if t.isolated and t.wav == DEFAULT_WAV:
         expect(result["intent_name"] == "light_turn_on", f"expected light_turn_on, got {result['intent_name']}")
@@ -786,12 +763,12 @@ def start_isolated_server(tmp: Path, vosk_model: str | None) -> tuple[subprocess
         if proc.poll() is not None:
             raise RuntimeError(f"server exited with code {proc.returncode}; see {log_path}")
         try:
-            if http_get_json(f"{url}/api/v1/health/live", timeout=1).get("status") == "ok":
+            if http_get_json(f"{url}/api/v1/recognition/status", timeout=1).get("state") is not None:
                 return proc, url, log_path
         except OSError:
             time.sleep(0.25)
     proc.terminate()
-    raise RuntimeError(f"server did not become healthy within 60s; see {log_path}")
+    raise RuntimeError(f"server did not come up within 60s; see {log_path}")
 
 
 def stop_server(proc: subprocess.Popen[bytes]) -> None:

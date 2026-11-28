@@ -41,8 +41,8 @@ def test_backup_routes_are_retired(client: TestClient) -> None:
 
 
 def test_setting_collection_patch_is_retired(client: TestClient) -> None:
-    etag = client.get("/api/v1/setting/").headers["etag"]
-    response = client.patch("/api/v1/setting/", json={"cooldown_ms": "1"}, headers={"If-Match": etag})
+    etag = client.get("/api/v1/config/setting/").headers["etag"]
+    response = client.patch("/api/v1/config/setting/", json={"cooldown_ms": "1"}, headers={"If-Match": etag})
     assert response.status_code in (404, 405)
 
 
@@ -75,7 +75,7 @@ def test_config_save_response_does_not_touch_managed_store(client: TestClient, a
     result = client.post("/api/v1/config/save", json={"destination": "response"}).json()
     assert result["destination"] == "response" and result["destination_ref"] is None
     names = {w["name"] for w in result["snapshot"]["resources"]["wakewords"]}
-    assert names == {"computer", "jarvis"}
+    assert names == {"computer", "opal", "jarvis"}
     assert not managed_snapshot_path(app_settings.data_dir).exists()
 
 
@@ -95,12 +95,12 @@ def test_config_load_managed_roundtrip(client: TestClient) -> None:
     client.post(
         "/api/v1/wakeword/", headers={"If-Match": etag_of(client, "/api/v1/wakeword/")}, json={"name": "jarvis"}
     )
-    assert len(client.get("/api/v1/wakeword/").json()) == 2
+    assert len(client.get("/api/v1/wakeword/").json()) == 3
     result = _load(client).json()
     assert result["status"] != "error" if "status" in result else True
-    assert result["applied_counts"]["wakewords"] == 1
+    assert result["applied_counts"]["wakewords"] == 2
     assert result["revision"] == _revision(client)
-    assert [w["name"] for w in client.get("/api/v1/wakeword/").json()] == ["computer"]
+    assert [w["name"] for w in client.get("/api/v1/wakeword/").json()] == ["computer", "opal"]
 
 
 def test_config_load_missing_managed_snapshot_is_404(client: TestClient) -> None:
@@ -120,18 +120,17 @@ def test_config_load_stale_etag_rejected_and_unchanged(client: TestClient) -> No
     )
     response = _load(client, etag='"stale"')
     assert response.status_code == 412
-    assert {w["name"] for w in client.get("/api/v1/wakeword/").json()} == {"computer", "jarvis"}
+    assert {w["name"] for w in client.get("/api/v1/wakeword/").json()} == {"computer", "opal", "jarvis"}
 
 
 def test_config_load_body_preserves_identifiers(client: TestClient) -> None:
     snap = client.post("/api/v1/config/save", json={"destination": "response"}).json()["snapshot"]
-    wakeword_id = snap["resources"]["wakewords"][0]["id"]
     client.post(
         "/api/v1/wakeword/", headers={"If-Match": etag_of(client, "/api/v1/wakeword/")}, json={"name": "jarvis"}
     )
     _load(client, {"snapshot": snap})
     wakewords = client.get("/api/v1/wakeword/").json()
-    assert [w["id"] for w in wakewords] == [wakeword_id]
+    assert [w["id"] for w in wakewords] == [w["id"] for w in snap["resources"]["wakewords"]]
 
 
 def test_config_load_failure_leaves_configuration_unchanged(client: TestClient) -> None:
@@ -142,14 +141,14 @@ def test_config_load_failure_leaves_configuration_unchanged(client: TestClient) 
     snap["resources"]["wakewords"] = [{"id": "x", "name": "computer"}] * 2  # duplicate name -> compile fails
     response = _load(client, {"snapshot": snap})
     assert response.status_code in (409, 422)
-    assert {w["name"] for w in client.get("/api/v1/wakeword/").json()} == {"computer", "jarvis"}
+    assert {w["name"] for w in client.get("/api/v1/wakeword/").json()} == {"computer", "opal", "jarvis"}
 
 
 def test_config_load_corrupt_managed_snapshot_keeps_state(client: TestClient, app_settings) -> None:
     managed_snapshot_path(app_settings.data_dir).write_bytes(b"not json {{{")
     response = _load(client)
     assert response.status_code == 422
-    assert len(client.get("/api/v1/wakeword/").json()) == 1
+    assert len(client.get("/api/v1/wakeword/").json()) == 2
 
 
 def test_config_load_rejects_wrong_module_and_version(client: TestClient) -> None:
@@ -164,7 +163,7 @@ def test_config_load_reports_pending_restart(client: TestClient) -> None:
     snap["settings"] = {"auto_start_listener": True}
     result = _load(client, {"snapshot": snap}).json()
     assert result["pending_restart_fields"] == ["auto_start_listener"]
-    assert client.get("/api/v1/setting/auto_start_listener").json()["pending_restart"] is True
+    assert client.get("/api/v1/config/setting/auto_start_listener").json()["pending_restart"] is True
 
 
 # --- validate -----------------------------------------------------------------------------------
@@ -210,48 +209,51 @@ def test_config_validate_needs_no_if_match(client: TestClient) -> None:
 
 
 def test_setting_read_provenance(client: TestClient) -> None:
-    read = client.get("/api/v1/setting/cooldown_ms").json()
+    read = client.get("/api/v1/config/setting/cooldown_ms").json()
     assert read["key"] == "cooldown_ms" and read["value"] == 1500
     assert read["configured_value"] == 1500 and read["default"] == 1500
     assert read["has_override"] is False and read["is_default"] is True
     assert read["source"] == "default" and read["restart_required"] is False
     patch_settings(client, cooldown_ms="999")
-    read = client.get("/api/v1/setting/cooldown_ms").json()
+    read = client.get("/api/v1/config/setting/cooldown_ms").json()
     assert read["value"] == 999 and read["configured_value"] == 999
     assert read["has_override"] is True and read["is_default"] is False
     assert read["source"] == "persisted"
 
 
 def test_setting_put_get_delete_roundtrip(client: TestClient) -> None:
-    etag = client.get("/api/v1/setting/").headers["etag"]
-    put = client.put("/api/v1/setting/cooldown_ms", json={"value": 5}, headers={"If-Match": etag})
+    etag = client.get("/api/v1/config/setting/").headers["etag"]
+    put = client.put("/api/v1/config/setting/cooldown_ms", json={"value": 5}, headers={"If-Match": etag})
     assert put.status_code == 200 and put.headers["etag"] != etag
     assert put.json()["value"] == 5 and put.json()["has_override"] is True
-    delete = client.delete("/api/v1/setting/cooldown_ms", headers={"If-Match": put.headers["etag"]})
+    delete = client.delete("/api/v1/config/setting/cooldown_ms", headers={"If-Match": put.headers["etag"]})
     assert delete.status_code == 204 and "etag" in delete.headers
-    read = client.get("/api/v1/setting/cooldown_ms")
+    read = client.get("/api/v1/config/setting/cooldown_ms")
     assert read.json()["has_override"] is False and read.json()["value"] == 1500
     assert read.headers["etag"]
 
 
 def test_setting_item_preconditions(client: TestClient) -> None:
-    assert client.put("/api/v1/setting/cooldown_ms", json={"value": 1}).status_code == 428
-    etag = client.get("/api/v1/setting/").headers["etag"]
+    assert client.put("/api/v1/config/setting/cooldown_ms", json={"value": 1}).status_code == 428
+    etag = client.get("/api/v1/config/setting/").headers["etag"]
     assert (
-        client.put("/api/v1/setting/cooldown_ms", json={"value": 1}, headers={"If-Match": '"stale"'}).status_code == 412
+        client.put("/api/v1/config/setting/cooldown_ms", json={"value": 1}, headers={"If-Match": '"stale"'}).status_code
+        == 412
     )
-    assert client.delete("/api/v1/setting/cooldown_ms", headers={"If-Match": etag}).status_code == 204
+    assert client.delete("/api/v1/config/setting/cooldown_ms", headers={"If-Match": etag}).status_code == 204
 
 
 def test_setting_unknown_key(client: TestClient) -> None:
-    assert client.get("/api/v1/setting/not_a_key").status_code == 404
-    etag = client.get("/api/v1/setting/").headers["etag"]
-    assert client.put("/api/v1/setting/not_a_key", json={"value": 1}, headers={"If-Match": etag}).status_code == 404
-    assert client.delete("/api/v1/setting/not_a_key", headers={"If-Match": etag}).status_code == 404
+    assert client.get("/api/v1/config/setting/not_a_key").status_code == 404
+    etag = client.get("/api/v1/config/setting/").headers["etag"]
+    assert (
+        client.put("/api/v1/config/setting/not_a_key", json={"value": 1}, headers={"If-Match": etag}).status_code == 404
+    )
+    assert client.delete("/api/v1/config/setting/not_a_key", headers={"If-Match": etag}).status_code == 404
 
 
 def test_restart_required_flag(client: TestClient) -> None:
-    read = client.get("/api/v1/setting/auto_start_listener").json()
+    read = client.get("/api/v1/config/setting/auto_start_listener").json()
     assert read["restart_required"] is True and read["pending_restart"] is False
 
 

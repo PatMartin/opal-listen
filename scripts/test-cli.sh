@@ -9,7 +9,7 @@
 #   - `reaction` commands edit <config_dir>/reactions.yaml directly (that is how arming
 #     works); the test reaction is removed at the end.
 #   - `test audio` needs a Vosk model on the server; `pipeline start` needs a microphone.
-#   - `service health` exits 1 while any check reports an error - the script keeps going.
+#   - `pipeline status` is the service liveness signal (the v0.6.0 contract retires `service health`).
 
 clear
 opal listen service stop
@@ -212,8 +212,7 @@ opal listen config load --in /tmp/test-cli-snapshot.json --yes
 opal listen config load --yes
 
 echo "Testing SYSTEM..."
-#opal listen info --help
-opal listen service health
+opal listen pipeline status
 #opal listen service --help
 #opal listen service log --help
 opal listen service log --lines 10

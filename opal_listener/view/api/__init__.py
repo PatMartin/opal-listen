@@ -7,7 +7,6 @@ from fastapi import APIRouter
 from opal_listener.view.api import (
     config,
     failed_utterances,
-    health,
     intents,
     performance,
     profiles,
@@ -28,6 +27,5 @@ ROUTERS: list[APIRouter] = [
     recognition.router,
     failed_utterances.router,
     performance.router,
-    health.router,
     service.router,
 ]

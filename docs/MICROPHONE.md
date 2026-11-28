@@ -72,7 +72,7 @@ arecord -l                      # should list your capture card
 ```
 
 - A **system** systemd unit runs outside your login session and cannot reach the per-user
-  PulseAudio/PipeWire socket — the health check then reports no input devices even though
+  PulseAudio/PipeWire socket — the pipeline then fails to open an input device even though
   `python -m sounddevice` works in your shell. Run the service as a `systemd --user` unit, or set
   `XDG_RUNTIME_DIR`/`PULSE_SERVER` for the service user.
 - Recording levels are an ALSA/Pulse setting, not an opal-listen one. If `test listen` hears
@@ -114,7 +114,7 @@ apps access your microphone* (`python.exe` is a desktop app).
 
 - Device names look like `Microphone (USB Audio Device)`; PortAudio may enumerate the same hardware
   under several host APIs (MME, DirectSound, WASAPI). Any entry with `max_input_channels > 0` works;
-  the opal-listen device table (section 6) is the authoritative list.
+  `python -m sounddevice` (section 6) is the authoritative list.
 - **Bluetooth headsets:** the microphone only exists while the headset negotiates the Hands-Free
   (HFP/HSP) profile. In A2DP stereo-music mode there is no capture endpoint at all. Expect
   telephony-grade audio in HFP mode — the wakeword grammar is robust to it, but a wired/USB mic is
@@ -202,7 +202,7 @@ lists the hardware macOS sees.
 With the OS side working, opal-listen selects devices through settings — no code changes:
 
 ```bash
-opal listen service health      # shows the "Input devices" table + a microphone check
+python -m sounddevice                        # lists the host's input devices and indices
 opal listen config setting set --name audio_device --value "usb audio"
 opal listen config setting show --name audio_device
 ```
@@ -229,7 +229,7 @@ Room noise is handled by profile **VAD settings**, not by the device settings: t
 ## 7. Verify end to end
 
 ```bash
-opal listen service health                       # microphone check + Input devices table
+python -m sounddevice                              # confirm the configured device index/substring
 opal listen pipeline start                       # or rely on test listen --start
 opal listen test listen --count 1 --duration 30 --verbose
 ```

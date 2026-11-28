@@ -263,7 +263,7 @@ def test_event_publication_enable_disable(client: TestClient, fake_provider: typ
 
     service = client.app.state.listener  # type: ignore[attr-defined]
     publisher = service.event_publisher
-    assert client.get("/api/v1/setting/").json()["event_publication_enabled"] == "false"
+    assert client.get("/api/v1/config/setting/").json()["event_publication_enabled"] == "false"
 
     def run_once(expected_log_total: int) -> None:
         fake_provider.script.append("turn on the kitchen light")
@@ -1372,8 +1372,8 @@ def test_engines_for_split_roles(client: TestClient, fake_provider: type) -> Non
 def test_split_engine_settings_validation(client: TestClient, fake_provider: type) -> None:
     # unknown engine names are rejected by setting validation (dynamic registry choices)
     for key in ("wakeword_engine", "transcription_engine"):
-        etag = client.get("/api/v1/setting/").headers["etag"]
-        response = client.put(f"/api/v1/setting/{key}", json={"value": "bogus"}, headers={"If-Match": etag})
+        etag = client.get("/api/v1/config/setting/").headers["etag"]
+        response = client.put(f"/api/v1/config/setting/{key}", json={"value": "bogus"}, headers={"If-Match": etag})
         assert response.status_code == 422, response.text
         assert "must be one of" in response.json()["error"]["message"]
     # a valid explicit selection compiles and resolves in the snapshot
@@ -1474,40 +1474,6 @@ def test_recovery_episode_resets_after_successful_capture(client: TestClient, fa
         assert status["last_capture_at"] is not None
     finally:
         client.post("/api/v1/recognition/stop")
-
-
-def test_health_report_carries_recovery_diagnostics(
-    client: TestClient, fake_provider: type, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The kernel health report surfaces the listener episode: warning while recovering,
-    error after give-up, diagnostics under details.listener."""
-    service = client.app.state.listener  # type: ignore[attr-defined]
-    base = service.status()
-
-    recovering = base.model_copy(
-        update={
-            "state": "recovering",
-            "running": True,
-            "recovery_attempts": 3,
-            "last_recovery_reason": "device unplugged",
-        }
-    )
-    monkeypatch.setattr(service, "status", lambda: recovering)
-    report = client.get("/api/v1/health/").json()
-    listener_detail = report["details"]["listener"]
-    assert listener_detail["state"] == "recovering"
-    assert listener_detail["recovery_attempts"] == 3
-    assert listener_detail["last_recovery_reason"] == "device unplugged"
-    listener_check = next(c for c in report["details"]["checks"] if c["name"] == "listener")
-    assert listener_check["status"] == "warning"
-    assert "attempt 3" in listener_check["detail"]
-
-    monkeypatch.setattr(
-        service, "status", lambda: recovering.model_copy(update={"state": "error", "last_error": "gave up"})
-    )
-    report = client.get("/api/v1/health/").json()
-    listener_check = next(c for c in report["details"]["checks"] if c["name"] == "listener")
-    assert listener_check["status"] == "error"
 
 
 # --- shutdown/restart concurrency hardening --------------------------------------------------------

@@ -102,10 +102,10 @@ def patch_settings(client: TestClient, **changes: Any) -> Any:
     """
     response = None
     for key, value in changes.items():
-        etag = client.get("/api/v1/setting/").headers["etag"]
-        response = client.put(f"/api/v1/setting/{key}", json={"value": value}, headers={"If-Match": etag})
+        etag = client.get("/api/v1/config/setting/").headers["etag"]
+        response = client.put(f"/api/v1/config/setting/{key}", json={"value": value}, headers={"If-Match": etag})
         assert response.status_code == 200, response.text
-    return client.get("/api/v1/setting/")
+    return client.get("/api/v1/config/setting/")
 
 
 def etag_of(client: TestClient, path: str) -> str:
