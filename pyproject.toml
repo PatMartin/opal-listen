@@ -56,7 +56,7 @@ opal_listener = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["opal_listener/tests"]
+testpaths = ["opal_listener/tests", "tests"]
 markers = [
     "vosk: requires the Vosk model on disk (skipped when unavailable)",
     "slow: slower audio pipeline tests",

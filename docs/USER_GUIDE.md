@@ -1344,7 +1344,7 @@ curl -s -X DELETE $API/api/v1/config/setting/cooldown_ms -H "If-Match: $ETAG" -w
 ```
 
 CLI equivalents: `opal listen config setting show --name <key>`, `opal listen config setting set --name <key> --value <value>` (per-key PUT),
-`opal listen config setting remove <key>` (DELETE → default).
+`opal listen config setting remove --name <key>` (DELETE → default).
 
 ---
 

@@ -29,7 +29,10 @@ from opal_listener.main import create_app
 REPO_ROOT = PACKAGE_DIR.parent
 DOC_FILES = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
 
-_CLI_RE = re.compile(r"(?<![.\w])opal listen ([a-zA-Z][\w|-]*)((?:\s+[a-zA-Z][\w|-]*)*)")
+_CLI_START_RE = re.compile(r"(?<![.\w])opal listen\b")
+_CMD_WORD_RE = re.compile(r"^[a-zA-Z][\w|-]*$")
+_GLOBAL_FLAGS = frozenset({"--json", "--no-env-file", "--help"})
+_GLOBAL_VALUE_OPTS = frozenset({"--api-url", "--timeout", "--env-file"})
 _METHOD_ROUTE_RE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\s+`?(/api/v1/[^\s`)*,]+)")
 _BARE_ROUTE_RE = re.compile(r"(/api/v1/[^\s`)*,\]\"'<>]+)")
 _FOREIGN_RE = re.compile(r":(?!8000\b)\d{4,5}\b|\bopal-(event|say|see|think|brain|cam|device)\b", re.I)
@@ -89,16 +92,50 @@ def _iter_doc_lines():
                 yield path, ln, line
 
 
+def _cli_hits_in_line(line: str) -> list[str]:
+    bad: list[str] = []
+    for m in _CLI_START_RE.finditer(line):
+        rest = line[m.end() :].split()
+        idx = 0
+        unknown_opt = False
+        while idx < len(rest) and rest[idx].startswith("-"):
+            tok = rest[idx].rstrip(".,;:`'\"|)")
+            if tok in _GLOBAL_FLAGS:
+                idx += 1
+            elif any(tok == opt or tok.startswith(f"{opt}=") for opt in _GLOBAL_VALUE_OPTS):
+                idx += 1 if "=" in tok else 2
+            elif tok.startswith("--"):
+                bad.append(tok)
+                unknown_opt = True
+                break
+            else:
+                break
+        if unknown_opt or idx >= len(rest):
+            continue
+        cmd_toks: list[str] = []
+        while idx < len(rest):
+            cleaned = rest[idx].rstrip(".,;:`'\")")
+            if not _CMD_WORD_RE.match(cleaned):
+                break
+            cmd_toks.append(cleaned)
+            idx += 1
+        if not cmd_toks:
+            continue
+        matched = 0
+        while matched < len(cmd_toks) and tuple(cmd_toks[: matched + 1]) in _GROUPS:
+            matched += 1
+        if matched == 0:
+            bad.append(" ".join(cmd_toks))
+    return bad
+
+
 def _cli_hits() -> list[tuple[str, int, str]]:
     bad = []
     for path, ln, line in _iter_doc_lines():
-        for m in _CLI_RE.finditer(line):
-            toks = (m.group(1) + (m.group(2) or "")).split()
-            i = 0
-            while i < len(toks) and tuple(toks[: i + 1]) in _GROUPS:
-                i += 1
-            if i == 0:
-                bad.append((str(path.relative_to(REPO_ROOT)), ln, " ".join(toks)))
+        if _HISTORICAL_RE.search(line):
+            continue
+        for cmd in _cli_hits_in_line(line):
+            bad.append((str(path.relative_to(REPO_ROOT)), ln, cmd))
     return bad
 
 
@@ -142,6 +179,10 @@ def test_doc_validator_sanity():
     assert ("service", "health") not in _GROUPS
     assert ("info",) not in _GROUPS
     assert ("recognition",) not in _GROUPS
+    assert not _cli_hits_in_line("opal listen --json service perf summary")
+    assert not _cli_hits_in_line("opal listen --api-url http://localhost:8000 --timeout 10 pipeline status")
+    assert _cli_hits_in_line("opal listen --json perf summary") == ["perf summary"]
+    assert _cli_hits_in_line("opal listen --bogus intent list") == ["--bogus"]
     assert _route_in_spec("/api/v1/recognition/status")
     assert _route_in_spec("/api/v1/config/setting/cooldown_ms")  # concrete key on a {key} route
     assert _route_in_spec("/api/v1/wakeword/2")  # concrete id

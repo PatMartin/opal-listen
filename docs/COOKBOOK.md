@@ -294,7 +294,7 @@ your conditions use, such as `intent_confidence` above, or test for presence wit
 
 Everything in the settings catalog applies live. Flip grammar-constrained STT to
 open dictation, bolt on the faster-whisper refiner for a second pass, and roll it
-back with `unset` — all while the pipeline keeps running.
+back with `config setting remove` — all while the pipeline keeps running.
 
 ```bash
 opal listen config setting set --name stt_mode --value open
@@ -302,7 +302,9 @@ opal listen config setting set --name stt_refiner --value faster_whisper
 opal listen config setting set --name whisper_model --value base.en
 opal listen test text "computer, what is the airspeed of an unladen swallow"
 # back out:
-opal listen config setting remove --name stt_refiner && opal listen config setting set --name stt_mode --value grammar
+opal listen config setting remove --name stt_refiner
+opal listen config setting remove --name whisper_model
+opal listen config setting set --name stt_mode --value grammar
 ```
 
 ### 20. Harden a headless appliance
@@ -677,7 +679,7 @@ day=$(date +%s); mkdir -p incident-$day
 opal listen --json config setting list   > incident-$day/listen-settings.json
 opal listen --json config validate       > incident-$day/listen-validate.json
 opal listen --json pipeline status       > incident-$day/pipeline.json
-opal listen --json perf summary          > incident-$day/perf.json
+opal listen --json service perf summary  > incident-$day/perf.json
 opal event stats                         > incident-$day/event-stats.txt
 opal event executions list --limit 50    > incident-$day/executions.txt
 opal talk info                           > incident-$day/talk-info.txt

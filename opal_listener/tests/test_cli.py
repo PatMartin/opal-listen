@@ -118,7 +118,9 @@ def test_profiles_and_settings_commands(cli: CliHarness) -> None:
     assert cli("profile", "update", "night", "--model", "vosk_model=/nope").exit_code == 1
     assert cli("profile", "activate", "default").exit_code == 0
     assert cli("profile", "remove", "night").exit_code == 0
-    assert "noisy_room" in cli("profile", "list").output
+    listed_table = cli("profile", "list").output
+    assert "noisy_room" in listed_table
+    assert "light_turn_on" in listed_table
 
     assert cli("config", "setting", "set", "--name", "cooldown_ms", "--value", "900").exit_code == 0
     assert cli.json("config", "setting", "list")["cooldown_ms"] == "900"

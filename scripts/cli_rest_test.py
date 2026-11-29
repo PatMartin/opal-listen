@@ -163,6 +163,8 @@ class CliRestTest:
             **os.environ,
             "PYTHONPATH": os.pathsep.join(filter(None, [str(REPO_ROOT), os.environ.get("PYTHONPATH")])),
             "OPAL_LISTEN_API_URL": self.api_url,
+            "OPAL_NO_DOTENV": "1",
+            "PYTHONIOENCODING": "utf-8",
             "COLUMNS": "200",
             "NO_COLOR": "1",
         }
@@ -191,7 +193,15 @@ class CliRestTest:
         argv = [*self.cli, "listen", "--api-url", self.api_url, *(["--json"] if json_output else []), *args]
         try:
             proc = subprocess.run(
-                argv, input=stdin, capture_output=True, text=True, env=self.env, timeout=timeout, cwd=REPO_ROOT
+                argv,
+                input=stdin,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=self.env,
+                timeout=timeout,
+                cwd=REPO_ROOT,
             )
             call = CliCall(argv, proc.returncode, proc.stdout, proc.stderr)
         except subprocess.TimeoutExpired as exc:
@@ -378,7 +388,7 @@ def _slot_add_value(t: CliRestTest) -> str:
     return "value 'blue' with alias 'navy'"
 
 
-@step("slot add-alias", "add_alias", requires=("slot add",))
+@step("slot alias add", "add_alias", requires=("slot add",))
 def _slot_add_alias(t: CliRestTest) -> str:
     created = t.ok("slot", "alias", "add", t.slot, "red", "crimson")
     expect(created["alias"] == "crimson", f"unexpected alias {created}")
@@ -392,7 +402,7 @@ def _slot_list(t: CliRestTest) -> str:
     return f"{len(names)} slot(s)"
 
 
-@step("slot show", "show_slot", requires=("slot value add", "slot add-alias"))
+@step("slot show", "show_slot", requires=("slot value add", "slot alias add"))
 def _slot_get(t: CliRestTest) -> str:
     slot = t.ok("slot", "show", t.slot)
     values = {v["value"]: sorted(a["alias"] for a in v["aliases"]) for v in slot["values"]}
@@ -407,9 +417,9 @@ def _slot_values(t: CliRestTest) -> str:
     return "red, blue"
 
 
-@step("slot aliases", "list_aliases", requires=("slot add-alias",))
+@step("slot alias list", "list_aliases", requires=("slot alias add",))
 def _slot_aliases(t: CliRestTest) -> str:
-    aliases = [a["alias"] for a in t.ok("slot", "aliases", t.slot, "red")]
+    aliases = [a["alias"] for a in t.ok("slot", "alias", "list", t.slot, "red")]
     expect(aliases == ["crimson"], f"unexpected aliases {aliases}")
     return "crimson"
 
@@ -464,7 +474,7 @@ def _intent_update(t: CliRestTest) -> str:
     return "threshold 0.8"
 
 
-@step("test text", "test_recognition_text", requires=("intent add", "slot add-alias"))
+@step("test text", "test_recognition_text", requires=("intent add", "slot alias add"))
 def _test_text(t: CliRestTest) -> str:
     result = t.ok("test", "text", "paint the wall crimson", "--expect-intent", t.intent)
     expect(result["slot_values"] == {t.slot: "red"}, f"unexpected slots {result['slot_values']}")
@@ -494,7 +504,8 @@ def _profile_add(t: CliRestTest) -> str:
         "--threshold", "intent=0.75", "--vad", "silence_end_ms=800",
         "--intent", t.intent, "--slot", t.slot,
     )  # fmt: skip
-    expect(created["vad_settings"] == {"silence_end_ms": 800}, f"unexpected vad {created['vad_settings']}")
+    comp = created["modules"]["opal-listen"]
+    expect(comp["vad_settings"] == {"silence_end_ms": 800}, f"unexpected vad {comp['vad_settings']}")
     expect(created["is_active"] is False, "new profile should not be active")
     return f"created '{t.profile}'"
 
@@ -502,8 +513,9 @@ def _profile_add(t: CliRestTest) -> str:
 @step("profile show", "opal_profile_get", requires=("profile add",))
 def _profile_get(t: CliRestTest) -> str:
     profile = t.ok("profile", "show", t.profile)
-    expect(profile["enabled_intents"] == [t.intent], f"unexpected profile {profile}")
-    return f"enabled_intents {profile['enabled_intents']}"
+    comp = profile["modules"]["opal-listen"]
+    expect(comp["enabled_intents"] == [t.intent], f"unexpected profile {profile}")
+    return f"enabled_intents {comp['enabled_intents']}"
 
 
 @step("profile update", "opal_profile_patch", requires=("profile add",))
@@ -618,8 +630,8 @@ def _perf_summary(t: CliRestTest) -> str:
 
 @step("service perf history", "get_performance_history", requires=("test text",))
 def _perf_history(t: CliRestTest) -> str:
-    history = t.ok("service", "perf", "history", "--limit", "5")["items"]
-    expect(len(history) >= 1, "empty history")
+    history = t.ok("service", "perf", "history", "--limit", "5")
+    expect(isinstance(history, list) and len(history) >= 1, f"empty history: {history}")
     return f"{len(history)} row(s)"
 
 
@@ -658,10 +670,10 @@ def _failed_remove(t: CliRestTest) -> str:
     return "removed (show now returns 404)"
 
 
-@step("slot remove-alias", "remove_alias", requires=("slot add-alias",))
+@step("slot alias remove", "remove_alias", requires=("slot alias add",))
 def _slot_remove_alias(t: CliRestTest) -> str:
-    t.ok("slot", "remove-alias", t.slot, "red", "crimson")
-    expect(t.ok("slot", "aliases", t.slot, "red") == [], "alias still listed")
+    t.ok("slot", "alias", "remove", t.slot, "red", "crimson")
+    expect(t.ok("slot", "alias", "list", t.slot, "red") == [], "alias still listed")
     return "crimson removed"
 
 
@@ -699,12 +711,15 @@ def _ww_remove(t: CliRestTest) -> str:
 
 @step("config save", "opal_config_save")
 def _config_save(t: CliRestTest) -> str:
+    managed = t.ok("config", "save")
+    expect("revision" in managed, f"unexpected managed save result: {managed}")
     out = t.tmp / "snapshot.json"
     result = t.ok("config", "save", "--out", str(out))
-    snapshot = json.loads(out.read_text())
+    expect(result.get("path") == str(out), f"unexpected file save result: {result}")
+    snapshot = json.loads(out.read_text(encoding="utf-8"))
     expect("resources" in snapshot and "wakewords" in snapshot["resources"], f"unexpected snapshot: {list(snapshot)}")
     t.state["snapshot_file"] = out
-    return f"snapshot written to {out.name} (revision {result['revision']})"
+    return f"snapshot written to {out.name} (revision {managed['revision']})"
 
 
 @step("config load", "opal_config_load", requires=("config save",))
@@ -750,6 +765,8 @@ def start_isolated_server(tmp: Path, vosk_model: str | None) -> tuple[subprocess
         "OPAL_LISTENER_DATA_DIR": str(tmp / "data"),
         "OPAL_LISTENER_HOST": "127.0.0.1",
         "OPAL_LISTENER_PORT": str(port),
+        "OPAL_NO_DOTENV": "1",
+        "PYTHONIOENCODING": "utf-8",
     }
     if vosk_model:
         env["OPAL_LISTENER_VOSK_MODEL_PATH"] = vosk_model

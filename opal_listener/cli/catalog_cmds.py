@@ -468,7 +468,10 @@ _MODEL_OPT = typer.Option(None, "--model", help="vosk_model|whisper_model=path (
 @profiles_app.command("list")
 def profiles_list(ctx: typer.Context) -> None:
     """List profiles."""
-    render(ctx, state(ctx).api.get(PROFILES), PROFILE_COLUMNS, "Profiles")
+    items = state(ctx).api.get(PROFILES)
+    if not state(ctx).json_output:
+        items = [{**p, **(p.get("modules", {}).get("opal-listen") or {})} for p in items]
+    render(ctx, items, PROFILE_COLUMNS, "Profiles")
 
 
 @profiles_app.command("show")

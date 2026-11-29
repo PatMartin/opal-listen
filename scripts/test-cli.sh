@@ -50,14 +50,14 @@ opal listen slot value list test_slot
 #opal listen slot value add --help
 opal listen slot value add test_slot green --alias emerald
 opal listen slot value list test_slot
-#opal listen slot aliases --help
-opal listen slot aliases test_slot green
-#opal listen slot add-alias --help
-opal listen slot add-alias test_slot blue azure
-opal listen slot aliases test_slot blue
-#opal listen slot remove-alias --help
-opal listen slot remove-alias test_slot blue azure
-opal listen slot aliases test_slot blue
+#opal listen slot alias list --help
+opal listen slot alias list test_slot green
+#opal listen slot alias add --help
+opal listen slot alias add test_slot blue azure
+opal listen slot alias list test_slot blue
+#opal listen slot alias remove --help
+opal listen slot alias remove test_slot blue azure
+opal listen slot alias list test_slot blue
 #opal listen slot value remove --help
 opal listen slot value remove test_slot red
 opal listen slot value list test_slot
@@ -160,7 +160,7 @@ echo "Testing TEST..."
 opal listen test text "paint the wall blue" --expect-intent test_intent
 opal listen test text "this matches nothing" --no-save
 #opal listen test audio --help (needs a Vosk model on the server)
-opal listen test audio "resources/cmds/cmd-kitchen-lights-off.wav"
+opal listen test audio "opal_listener/tests/audio/fixtures/golden_kitchen_light_on.wav" --require-wakeword
 #opal listen test listen --help (SSE stream; --no-start so the mic is not required)
 opal listen test listen --no-start --duration 2
 

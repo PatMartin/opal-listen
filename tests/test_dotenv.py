@@ -170,12 +170,15 @@ def test_cli_dotenv_controls(tmp_path, monkeypatch):
     """The `opal listen` callback applies the policy before any command runs."""
     runner = CliRunner()
     monkeypatch.chdir(tmp_path)
-    result = runner.invoke(app, ["listen", "--env-file", "missing.env", "info"])
+    result = runner.invoke(app, ["listen", "--env-file", "missing.env", "tree"])
     assert result.exit_code != 0
     assert "dotenv file not found" in result.output
-    result = runner.invoke(app, ["listen", "--no-env-file", "info"])
+    result = runner.invoke(app, ["listen", "--no-env-file", "tree"])
+    assert result.exit_code == 0
     assert not (tmp_path / ".env").exists()
-    result = runner.invoke(app, ["listen", "info"])
+    os.environ.pop("OPAL_NO_DOTENV", None)
+    result = runner.invoke(app, ["listen", "tree"])
+    assert result.exit_code == 0
     assert (tmp_path / ".env").exists()
 
 

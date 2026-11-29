@@ -49,7 +49,7 @@ opal listen reaction add kitchen_lights \
     --timeout 15
 
 opal listen reaction list
-opal listen reaction get kitchen_lights
+opal listen reaction show kitchen_lights
 
 # Dry-run against a literal payload — shows ✓/✗ per reaction with the failing condition
 opal listen test reaction --payload '{"intent_name": "light_turn_on", "slot_values": {"room_name": "kitchen"}, "intent_confidence": 0.9}'
@@ -70,9 +70,9 @@ opal listen reaction enable lights_kitchen
 
 # Turn firing on for the running service (a mic match would now run the command),
 # confirm, then switch it back off
-opal listen config setting set reactions_enabled true
-opal listen config setting show reactions_enabled
-opal listen config setting set reactions_enabled false
+opal listen config setting set --name reactions_enabled --value true
+opal listen config setting show --name reactions_enabled
+opal listen config setting set --name reactions_enabled --value false
 
 # Disarm the reaction so the smoke run leaves no state behind
 opal listen reaction remove lights_kitchen

@@ -841,7 +841,7 @@ Process-level settings come from environment variables or a local `.env` file. M
 | `stt_refiner` | `none` by default; optional `faster_whisper` |
 | `auto_start_listener` | false, so the microphone pipeline starts on demand |
 
-The CLI's `setting set` updates a **single key**, reading the current strong ETag and sending a conditional update through REST. This guards against overwriting a concurrent settings change. Some process-level changes require restarting the service.
+The CLI's `config setting set` updates a **single key**, reading the current strong ETag and sending a conditional update through REST. This guards against overwriting a concurrent settings change. Some process-level changes require restarting the service.
 
 ### Runtime components
 

@@ -228,7 +228,11 @@ def reactions_add(
         raise CliError("at least one --run is required")
     reaction = {"name": name, "enabled": enabled, "conditions": _conditions(cond), "actions": actions}
     _save(path, reactions + [reaction])
-    done(ctx, f"reaction '{name}' added — enable firing with: settings set reactions_enabled true", reaction)
+    done(
+        ctx,
+        f"reaction '{name}' added — enable firing with: opal listen config setting set --name reactions_enabled --value true",
+        reaction,
+    )
 
 
 @reactions_app.command("update")
