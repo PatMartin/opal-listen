@@ -354,8 +354,8 @@ The CLI (`opal_listener/cli/*`) is a pure HTTP client.
 | Component | What it does |
 |---|---|
 | `ListenerService` | Owns the runtime snapshot, provider instances, the live runtime thread, watchdog/recovery, cooldown/dedup, logging, performance tracking, validated config changes, snapshot save/load and event publishing. |
-| `ListenerProvider` (`providers/base.py`) | Pluggable speech engine: a combined `WakewordEngine` + `TranscriptionEngine`. It creates wakeword detectors and grammar-constrained transcribers. `vosk` is built in. Third-party providers register through the `opal_listener.providers` entry point; single-role engines register through `opal_listener.wakeword_engines` / `opal_listener.transcription_engines`. |
-| `VoskListenerProvider` | Model cache, two-stage wakeword detector, grammar transcriber and out-of-vocabulary filtering. |
+| `WakewordEngine` / `TranscriptionEngine` / `ListenerProvider` (`providers/base.py`) | Pluggable speech-engine contracts with Pydantic capability and options schemas. Single-role engines register through `opal_listener.wakeword_engines` / `opal_listener.transcription_engines`; combined providers register through `opal_listener.providers`. |
+| `VoskWakewordEngine` / `VoskTranscriptionEngine` / `VoskListenerProvider` | Shared Vosk model cache, two-stage wakeword detector (`vosk_wakeword`), grammar/open transcriber (`vosk_transcription`), out-of-vocabulary filtering, and combined `vosk` provider. |
 | `SttRefiner` (`whisper_refiner.py`) | Optional second-pass STT with faster-whisper. |
 | `RecognitionPipeline` | Frame-driven state machine: idle (wakeword + pre-roll ring buffer) → capturing (transcriber + VAD + wake confirmation) → outcome. Live audio and uploaded WAVs use the same pipeline. |
 | `MicrophoneSource` | Device resolution, sample-rate probing and a streaming decimator (for example 48 kHz → 16 kHz). |

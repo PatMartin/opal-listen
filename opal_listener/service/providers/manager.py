@@ -89,7 +89,11 @@ class ProviderManager:
     def transient(self, name: str, *, role: str) -> Engine:
         """An unloaded, uncached instance for inspection (check()/status) paths."""
         factory = self.wakeword_factory if role == "wakeword" else self.transcription_factory
-        return factory(name)
+        engine = factory(name)
+        expected = WakewordEngine if role == "wakeword" else TranscriptionEngine
+        if not isinstance(engine, expected):
+            raise ProviderError(f"engine '{name}' cannot serve the {role} role")
+        return engine
 
     def cached(self, name: str) -> Engine | None:
         """The cached engine for `name`, or None — for inspection without side effects."""

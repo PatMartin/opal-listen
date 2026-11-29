@@ -1,12 +1,13 @@
 # Vosk setup
 
-[Vosk](https://alphacephei.com/vosk/) is the default speech engine in opal-listen. A single
-`VoskListenerProvider` instance fills **both** engine roles:
+[Vosk](https://alphacephei.com/vosk/) is the default speech engine in opal-listen. Vosk is available
+both as dedicated single-role engines (`VoskWakewordEngine` / `VoskTranscriptionEngine`) and as the
+combined `VoskListenerProvider` (`vosk`), which shares a single in-memory `vosk.Model` across roles:
 
-| Role | Setting | Vosk implementation |
-| --- | --- | --- |
-| Wakeword detection | `wakeword_engine` | Grammar-constrained keyword spotting (`VoskWakewordDetector`) |
-| Command transcription | `transcription_engine` | `KaldiRecognizer` STT (`VoskTranscriber`) |
+| Role | Setting | Engine name(s) | Vosk implementation |
+| --- | --- | --- | --- |
+| Wakeword detection | `wakeword_engine` | `vosk_wakeword` (or `vosk`) | Grammar-constrained keyword spotting (`VoskWakewordEngine` → `VoskWakewordDetector`) |
+| Command transcription | `transcription_engine` | `vosk_transcription` (or `vosk`) | `KaldiRecognizer` STT (`VoskTranscriptionEngine` → `VoskTranscriber`) |
 
 Both roles receive 16 kHz mono int16 PCM; the service resamples microphone and WAV input as needed.
 See [providers/base.py](../opal_listener/service/providers/base.py) for the engine contracts and

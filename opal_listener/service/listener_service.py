@@ -393,11 +393,11 @@ class ListenerService:
             new.provider_config.model_paths,
         ):
             return
-        checked: set[str] = set()
+        checked: set[tuple[str, str]] = set()
         for role, name in (("wakeword", new.wakeword_engine_name), ("transcription", new.transcription_engine_name)):
-            if name in checked:
+            if (role, name) in checked:
                 continue
-            checked.add(name)
+            checked.add((role, name))
             try:
                 engine = self._engines.transient(name, role=role)
             except ProviderError as exc:

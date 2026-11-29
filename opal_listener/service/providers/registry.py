@@ -32,6 +32,18 @@ def _builtin_providers() -> dict[str, type[ListenerProvider]]:
     return {VoskListenerProvider.name: VoskListenerProvider, FakeListenerProvider.name: FakeListenerProvider}
 
 
+def _builtin_wakeword_engines() -> dict[str, type[WakewordEngine]]:
+    from opal_listener.service.providers.vosk_provider import VoskWakewordEngine
+
+    return {**_builtin_providers(), VoskWakewordEngine.name: VoskWakewordEngine}
+
+
+def _builtin_transcription_engines() -> dict[str, type[TranscriptionEngine]]:
+    from opal_listener.service.providers.vosk_provider import VoskTranscriptionEngine
+
+    return {**_builtin_providers(), VoskTranscriptionEngine.name: VoskTranscriptionEngine}
+
+
 def _load_entry_points(group: str, expected: type[E], into: dict[str, type[E]]) -> None:
     for ep in entry_points(group=group):
         if ep.name in into:
@@ -52,14 +64,14 @@ def available_providers() -> dict[str, type[ListenerProvider]]:
 
 
 def available_wakeword_engines() -> dict[str, type[WakewordEngine]]:
-    engines: dict[str, type[WakewordEngine]] = dict(_builtin_providers())
+    engines: dict[str, type[WakewordEngine]] = dict(_builtin_wakeword_engines())
     _load_entry_points("opal_listener.providers", WakewordEngine, engines)
     _load_entry_points("opal_listener.wakeword_engines", WakewordEngine, engines)
     return engines
 
 
 def available_transcription_engines() -> dict[str, type[TranscriptionEngine]]:
-    engines: dict[str, type[TranscriptionEngine]] = dict(_builtin_providers())
+    engines: dict[str, type[TranscriptionEngine]] = dict(_builtin_transcription_engines())
     _load_entry_points("opal_listener.providers", TranscriptionEngine, engines)
     _load_entry_points("opal_listener.transcription_engines", TranscriptionEngine, engines)
     return engines

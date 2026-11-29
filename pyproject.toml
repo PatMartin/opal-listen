@@ -42,6 +42,12 @@ opal-listen-svc = "opal_listener.__main__:main"
 [project.entry-points."opal_listener.providers"]
 vosk = "opal_listener.service.providers.vosk_provider:VoskListenerProvider"
 
+[project.entry-points."opal_listener.wakeword_engines"]
+vosk_wakeword = "opal_listener.service.providers.vosk_provider:VoskWakewordEngine"
+
+[project.entry-points."opal_listener.transcription_engines"]
+vosk_transcription = "opal_listener.service.providers.vosk_provider:VoskTranscriptionEngine"
+
 [tool.setuptools.packages.find]
 include = ["opal_listener*"]
 exclude = ["opal_listener.tests*"]
