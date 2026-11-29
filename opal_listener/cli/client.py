@@ -46,25 +46,24 @@ def _authed_headers(kwargs: dict[str, Any]) -> dict[str, Any]:
 client_factory: Callable[[str, float], httpx.Client] = _default_factory
 
 
+def _format_issue(item: Any) -> str:
+    if isinstance(item, dict) and "msg" in item:
+        loc = ".".join(str(p) for p in item.get("loc", []) if p != "body")
+        return f"{loc}: {item['msg']}" if loc else str(item["msg"])
+    return str(item)
+
+
 def format_detail(payload: Any) -> str:
     if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
         error = payload["error"]
         head = f"{error.get('code')}: {error.get('message')}" if error.get("code") else str(error.get("message"))
         details = error.get("details")
         if isinstance(details, list) and details:
-            lines = [str(item.get("msg", item)) if isinstance(item, dict) else str(item) for item in details]
-            return f"{head}\n" + "\n".join(lines)
+            return f"{head}\n" + "\n".join(_format_issue(item) for item in details)
         return head
     detail = payload.get("detail", payload) if isinstance(payload, dict) else payload
     if isinstance(detail, list):
-        parts = []
-        for item in detail:
-            if isinstance(item, dict):
-                loc = ".".join(str(p) for p in item.get("loc", []) if p != "body")
-                parts.append(f"{loc}: {item.get('msg')}" if loc else str(item.get("msg")))
-            else:
-                parts.append(str(item))
-        return "\n".join(parts)
+        return "\n".join(_format_issue(item) for item in detail)
     return str(detail)
 
 

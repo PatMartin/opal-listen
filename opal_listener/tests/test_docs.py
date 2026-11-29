@@ -28,6 +28,7 @@ from opal_listener.main import create_app
 
 REPO_ROOT = PACKAGE_DIR.parent
 DOC_FILES = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("*.md"))]
+CLI_SOURCE_FILES = [*DOC_FILES, *sorted((REPO_ROOT / "scripts").glob("*.sh"))]
 
 _CLI_START_RE = re.compile(r"(?<![.\w])opal listen\b")
 _CMD_WORD_RE = re.compile(r"^[a-zA-Z][\w|-]*$")
@@ -79,9 +80,9 @@ def _route_in_spec(route: str) -> bool:
     )
 
 
-def _iter_doc_lines():
+def _iter_doc_lines(files=DOC_FILES):
     """Yield (file, lineno, line) skipping fenced mermaid blocks."""
-    for path in DOC_FILES:
+    for path in files:
         in_mermaid = False
         for ln, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.strip()
@@ -131,7 +132,7 @@ def _cli_hits_in_line(line: str) -> list[str]:
 
 def _cli_hits() -> list[tuple[str, int, str]]:
     bad = []
-    for path, ln, line in _iter_doc_lines():
+    for path, ln, line in _iter_doc_lines(CLI_SOURCE_FILES):
         if _HISTORICAL_RE.search(line):
             continue
         for cmd in _cli_hits_in_line(line):

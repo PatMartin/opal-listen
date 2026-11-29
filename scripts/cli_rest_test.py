@@ -81,7 +81,12 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WAV = REPO_ROOT / "opal_listener" / "tests" / "audio" / "fixtures" / "golden_kitchen_light_on.wav"
-BOX_CHARS = re.compile(r"[│╭╮╰╯─┃━┏┓┗┛]")
+BOX_CHARS = re.compile(r"[│╭╮╰╯─┃━┏┓┗┛┌┐└┘├┤┬┴┼]")
+
+if sys.platform == "win32":
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 # --- result model --------------------------------------------------------------------------------

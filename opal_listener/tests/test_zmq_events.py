@@ -48,9 +48,10 @@ def zmq_broker() -> Iterator[tuple[str, zmq.Socket]]:
 
 def _opal_event_broker_module():
     """Import the real opal-event wire parser from a sibling checkout, if it is available."""
-    src = Path(__file__).resolve().parents[3] / "opal-event" / "src"
-    if not src.is_dir():
-        pytest.skip("opal-event checkout not found next to opal-listen")
+    parent = Path(__file__).resolve().parents[3]
+    src = next((parent / name / "src" for name in ("opal-event", "opal-bus") if (parent / name / "src").is_dir()), None)
+    if src is None:
+        pytest.skip("opal-event / opal-bus checkout not found next to opal-listen")
     sys.path.insert(0, str(src))
     try:
         return importlib.import_module("opal_event.zeromq_broker")

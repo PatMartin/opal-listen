@@ -115,12 +115,19 @@ def test_profiles_and_settings_commands(cli: CliHarness) -> None:
     assert profile["modules"]["opal-listen"]["vad_settings"] == {"silence_end_ms": 900}
     assert cli("profile", "activate", "night").exit_code == 0
     assert [p["name"] for p in cli.json("profile", "list") if p["is_active"]] == ["night"]
-    assert cli("profile", "update", "night", "--model", "vosk_model=/nope").exit_code == 1
+    assert cli("profile", "update", "night", "--threshold", "intent=0.85").exit_code == 0
+    assert cli.json("profile", "show", "night")["modules"]["opal-listen"]["confidence_thresholds"] == {"intent": 0.85}
+    bad_model = cli("profile", "update", "night", "--model", "vosk_model=/nope")
+    assert bad_model.exit_code == 1 and "nothing to update" not in bad_model.output
+    bad_vad = cli("profile", "update", "night", "--vad", "silence_end_ms=1")
+    assert bad_vad.exit_code == 1 and "silence_end_ms" in bad_vad.output
+    assert cli("profile", "update", "night").exit_code == 1
     assert cli("profile", "activate", "default").exit_code == 0
     assert cli("profile", "remove", "night").exit_code == 0
     listed_table = cli("profile", "list").output
     assert "noisy_room" in listed_table
-    assert "light_turn_on" in listed_table
+    assert "0.9" in listed_table
+    assert "cancel" in listed_table
 
     assert cli("config", "setting", "set", "--name", "cooldown_ms", "--value", "900").exit_code == 0
     assert cli.json("config", "setting", "list")["cooldown_ms"] == "900"

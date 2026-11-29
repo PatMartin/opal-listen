@@ -547,21 +547,25 @@ def profiles_update(
     """Update a profile (list/map options replace the stored compartment values)."""
     api = state(ctx).api
     item = api.resolve(PROFILES, profile)
+    compartment = _compartment_body(wakeword, threshold, vad, intent, slot, model)
     if doc is not None:
-        if any(v is not None for v in (name, description, is_active, shared, module)):
-            raise CliError("--in is exclusive with --name/--description/--is-active/--shared/--module")
+        if any(v is not None for v in (name, description, is_active, shared, module)) or compartment:
+            raise CliError("--in is exclusive with other profile update options")
         body = _read_doc(doc, "profile patch")
     else:
-        compartment = _compartment_body(wakeword, threshold, vad, intent, slot, model)
         if module is not None:
             compartment = {**_read_doc(module, "module compartment"), **compartment}
-        body = _changes(name=name, description=description, is_active=is_active)
+        body = {
+            k: v
+            for k, v in (("name", name), ("description", description), ("is_active", is_active))
+            if v is not None
+        }
         if shared is not None:
             body["shared"] = _read_doc(shared, "shared")
         if compartment:
             body["modules"] = {"opal-listen": compartment}
         if not body:
-            raise CliError("nothing to update")
+            raise CliError("nothing to update (pass at least one option)")
     updated = api.patch_with_etag(f"{PROFILES}{item['id']}", json=body)
     done(ctx, f"profile '{updated['name']}' updated", updated)
 

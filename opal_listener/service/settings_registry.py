@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from opal_listener.app_settings import get_app_settings
+from opal_listener.app_settings import AppSettings, get_app_settings
 
 Scalar = str | int | float | bool
 
@@ -15,7 +15,7 @@ Scalar = str | int | float | bool
 class SettingDef:
     key: str
     kind: type
-    default: Scalar | Callable[[], Scalar]
+    default: Scalar | Callable[..., Scalar]
     group: str  # "stt" -> stt.yaml, "settings" -> settings.yaml
     description: str
     choices: tuple[str, ...] | None = None
@@ -24,8 +24,10 @@ class SettingDef:
     # True when the value is only read during service startup (a live edit needs a restart).
     restart_required: bool = False
 
-    def default_value(self) -> Scalar:
-        return self.default() if callable(self.default) else self.default
+    def default_value(self, app_settings: AppSettings | None = None) -> Scalar:
+        if not callable(self.default):
+            return self.default
+        return self.default(app_settings) if app_settings is not None else self.default()
 
 
 def _provider_choices() -> tuple[str, ...]:
@@ -61,7 +63,7 @@ SETTINGS: dict[str, SettingDef] = {
                    "Wakeword-detection engine ('' = use listener_provider)"),
         SettingDef("transcription_engine", str, "", "stt",
                    "Speech-to-text engine ('' = use listener_provider)"),
-        SettingDef("vosk_model_path", str, lambda: get_app_settings().vosk_model_path, "stt",
+        SettingDef("vosk_model_path", str, lambda s=None: (s or get_app_settings()).vosk_model_path, "stt",
                    "Default Vosk model directory (profiles may override via model_paths.vosk_model)"),
         SettingDef("stt_mode", str, "grammar", "stt", "grammar: constrain STT to intent vocabulary; open: dictation",
                    choices=("grammar", "open")),

@@ -312,7 +312,7 @@ class ListenerService:
         """True when a restart-only setting's desired value diverges from the startup value."""
         if not SETTINGS[key].restart_required:
             return False
-        running = self._startup_setting_values.get(key, SETTINGS[key].default_value())
+        running = self._startup_setting_values.get(key, SETTINGS[key].default_value(self.app_settings))
         return configured != running
 
     def shutdown(self) -> None:
@@ -351,7 +351,7 @@ class ListenerService:
             existing = set(session.exec(select(Setting.key)).all())
             for key, definition in SETTINGS.items():
                 if key not in existing:
-                    session.add(Setting(key=key, value=to_storage(definition.default_value())))
+                    session.add(Setting(key=key, value=to_storage(definition.default_value(self.app_settings))))
             session.commit()
 
     # --- configuration ------------------------------------------------------------------------

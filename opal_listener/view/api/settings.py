@@ -43,11 +43,11 @@ def _row(session: Any, key: str) -> Setting | None:
     return session.exec(select(Setting).where(Setting.key == key)).first()
 
 
-def _ensure_row(session: Any, key: str) -> Setting:
+def _ensure_row(session: Any, key: str, svc: ListenerService) -> Setting:
     """Registry keys are seeded as rows at startup; recreate a missing one at its default."""
     row = _row(session, key)
     if row is None:
-        row = Setting(key=key, value=to_storage(SETTINGS[key].default_value()))
+        row = Setting(key=key, value=to_storage(SETTINGS[key].default_value(svc.app_settings)))
         session.add(row)
         session.flush()
         session.refresh(row)
@@ -56,7 +56,7 @@ def _ensure_row(session: Any, key: str) -> Setting:
 
 def _setting_read(svc: ListenerService, row: Setting, key: str) -> SettingRead:
     definition = SETTINGS[key]
-    default = definition.default_value()
+    default = definition.default_value(svc.app_settings)
     try:
         configured = parse_setting(key, row.value)
     except SettingValueError:
@@ -102,7 +102,7 @@ def opal_setting_get(
 ) -> SettingRead:
     """Read one setting record: effective value, configured value, default and provenance."""
     with svc.db.session() as session:
-        row = _ensure_row(session, _known_key(key))
+        row = _ensure_row(session, _known_key(key), svc)
         etag = _map_etag(session)
         read = _setting_read(svc, row, key)
     response.headers["ETag"] = etag
@@ -130,7 +130,7 @@ def opal_setting_put(
         raise InvalidRequestError(str(exc)) from exc
     with svc.config_change() as session:
         require_matching_etag(if_match, _map_etag(session), "settings")
-        row = _ensure_row(session, key)
+        row = _ensure_row(session, key, svc)
         row.value = to_storage(parsed)
         row.updated_at = utc_now()
         session.add(row)
@@ -160,7 +160,7 @@ def opal_setting_delete(
         require_matching_etag(if_match, _map_etag(session), "settings")
         row = _row(session, key)
         if row is not None:
-            row.value = to_storage(SETTINGS[key].default_value())
+            row.value = to_storage(SETTINGS[key].default_value(svc.app_settings))
             row.updated_at = utc_now()
             session.add(row)
             session.flush()

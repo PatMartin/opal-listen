@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -32,13 +33,35 @@ from typing import Any
 
 import httpx
 
+if sys.platform == "win32":
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-EVENT_REPO = Path(os.environ.get("OPAL_EVENT_DIR", REPO.parent / "opal-event"))
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _default_event_repo() -> Path:
+    for name in ("opal-event", "opal-bus"):
+        candidate = REPO.parent / name
+        if candidate.is_dir():
+            return candidate
+    return REPO.parent / "opal-event"
+
+
+EVENT_REPO = Path(os.environ.get("OPAL_EVENT_DIR", _default_event_repo()))
 SAY_REPO = Path(os.environ.get("OPAL_SAY_DIR", REPO.parent / "opal-say"))
-EVENT_PORT = int(os.environ.get("OPAL_EVENT_PORT", "8090"))
-SAY_PORT = int(os.environ.get("OPAL_SAY_PORT", "8001"))
+EVENT_PORT = int(os.environ["OPAL_EVENT_PORT"]) if "OPAL_EVENT_PORT" in os.environ else _free_port()
+SAY_PORT = int(os.environ["OPAL_SAY_PORT"]) if "OPAL_SAY_PORT" in os.environ else _free_port()
+ZMQ_PUB_PORT = _free_port()
+ZMQ_SUB_PORT = _free_port()
 EVENT_BASE = f"http://127.0.0.1:{EVENT_PORT}"
 SAY_BASE = f"http://127.0.0.1:{SAY_PORT}"
 
@@ -91,8 +114,8 @@ def main() -> int:
         f"""version: 1
 server: {{host: 127.0.0.1, port: {EVENT_PORT}}}
 zeromq:
-  publishers: tcp://127.0.0.1:15555
-  subscribers: tcp://127.0.0.1:15556
+  publishers: tcp://127.0.0.1:{ZMQ_PUB_PORT}
+  subscribers: tcp://127.0.0.1:{ZMQ_SUB_PORT}
 security:
   rest_auth: {{enabled: false}}
   http_action_allowlist:
