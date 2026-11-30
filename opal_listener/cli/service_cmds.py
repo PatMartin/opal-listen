@@ -13,6 +13,7 @@ import yaml
 from opal_listener.app_settings import get_app_settings
 from opal_listener.cli.client import CliError
 from opal_listener.cli.output import console, done, escape, print_json, state
+from opal_listener.logging_config import LogLevel
 from opal_listener.service.errors import NotFoundError
 from opal_listener.service.lifecycle import ServiceProcessManager, stop_pid
 
@@ -179,11 +180,17 @@ def service_start(
     port: int = typer.Option(8000, "--port", min=1, max=65535),
     data_dir: Path | None = typer.Option(None, "--data-dir", help="OPAL_LISTENER_DATA_DIR for the server"),
     append: bool = typer.Option(False, "--append", help="Append to the log file instead of truncating it"),
+    log_level: LogLevel | None = typer.Option(
+        None, "--log-level", case_sensitive=False, help="Python logging level for the managed server"
+    ),
 ) -> None:
     """Start the managed server (restarts one already running), logging to logs/opal_listen.log."""
-    status = _rest(ctx, "POST", "/api/v1/service/start", json={"append": append})
+    body: dict[str, Any] = {"append": append}
+    if log_level is not None:
+        body["log_level"] = log_level.value
+    status = _rest(ctx, "POST", "/api/v1/service/start", json=body)
     if status is None:
-        status, _ = _manager(host, port, data_dir).start(append=append)
+        status, _ = _manager(host, port, data_dir).start(append=append, log_level=log_level)
     done(ctx, _status_line(status), status)
 
 

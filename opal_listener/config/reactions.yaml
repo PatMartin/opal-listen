@@ -3,40 +3,7 @@
 #   opal listen config setting set --name reactions_enabled --value true
 # Schema: docs/USER_GUIDE.md section 4.5 (intent reactions).
 reactions:
-- name: bashtop_start
-  enabled: true
-  conditions:
-  - path: intent_name
-    operator: eq
-    value: bashtop_start
-  actions:
-  - type: command
-    argv:
-    - systemd-run
-    - --user
-    - --collect
-    - --unit=opal-bashtop
-    - --setenv=DISPLAY
-    - --setenv=XAUTHORITY
-    - xterm
-    - -e
-    - bashtop
-    timeout_s: 15.0
-- name: bashtop_stop
-  enabled: true
-  conditions:
-  - path: intent_name
-    operator: eq
-    value: bashtop_stop
-  actions:
-  - type: command
-    argv:
-    - systemctl
-    - --user
-    - stop
-    - opal-bashtop
-    timeout_s: 15.0
-- name: hello_opal
+- name: hello_opal_banner
   enabled: true
   conditions:
   - path: intent_name
@@ -45,7 +12,5 @@ reactions:
   actions:
   - type: command
     argv:
-    - C:/Program Files/Git/bin/bash.exe
-    - ./scripts/hello_opal.sh
-    timeout_s: 30.0
-    cwd: C:/gh/opal/opal-listen
+    - /home/pat/bin/hello_opal.sh
+    timeout_s: 15.0

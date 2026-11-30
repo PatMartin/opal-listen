@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 import uvicorn
 from typer.testing import CliRunner
@@ -19,6 +23,45 @@ from opal_listener.service.listener_service import ListenerService
 from opal_listener.service.providers.fake_provider import FakeListenerProvider
 from opal_listener.tests.conftest import RecordingEventPublisher, make_settings
 from opal_listener.tests.test_pipeline_runtime import COMMAND, ScriptedSource
+
+
+@pytest.mark.parametrize("level", ["TRACE", "NONE"])
+def test_server_process_log_level(tmp_path: Path, level: str) -> None:
+    port = _free_port()
+    env = {
+        **os.environ,
+        "OPAL_NO_DOTENV": "1",
+        "OPAL_LISTENER_PORT": str(port),
+        "OPAL_LISTENER_DATA_DIR": str(tmp_path),
+        "OPAL_LISTENER_CONFIG_DIR": str(Path(__file__).resolve().parents[1] / "config"),
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "opal_listener", "--log-level", level],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+    )
+    ready = False
+    try:
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and proc.poll() is None:
+            try:
+                response = httpx.get(f"http://127.0.0.1:{port}/api/v1/recognition/status", timeout=1)
+                ready = response.status_code == 200
+                if ready:
+                    break
+            except httpx.TransportError:
+                time.sleep(0.1)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+        output, _ = proc.communicate(timeout=10)
+    assert ready, output
+    if level == "TRACE":
+        assert "TRACE" in output and "GET /api/v1/recognition/status" in output
+    else:
+        assert output == ""
 
 
 def _free_port() -> int:

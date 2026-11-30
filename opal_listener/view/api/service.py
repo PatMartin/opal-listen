@@ -40,7 +40,9 @@ def opal_service_start(
     svc: ListenerService = Depends(get_service),
 ) -> dict:
     manager = _manager(svc)
-    status, terminate_self = manager.start(append=body.append if body else False)
+    status, terminate_self = manager.start(
+        append=body.append if body else False, log_level=body.log_level if body else None
+    )
     if terminate_self:
         background_tasks.add_task(manager.terminate_self)
     return status

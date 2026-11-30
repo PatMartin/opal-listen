@@ -53,6 +53,35 @@ def test_required_commands_exist() -> None:
     assert command_paths() >= REQUIRED_COMMANDS
 
 
+def test_service_start_log_level_rest_and_local_fallback(cli: CliHarness, monkeypatch: pytest.MonkeyPatch) -> None:
+    from opal_listener.cli import service_cmds
+    from opal_listener.logging_config import LogLevel
+
+    calls: list[dict[str, Any]] = []
+    status = {"state": "running", "pid": 42, "previous_pid": None, "log_file": "log"}
+
+    def rest(ctx: Any, method: str, path: str, **kwargs: Any) -> dict:
+        calls.append(kwargs["json"])
+        return status
+
+    monkeypatch.setattr(service_cmds, "_rest", rest)
+    assert cli("service", "start", "--log-level", "debug").exit_code == 0
+    assert calls == [{"append": False, "log_level": "DEBUG"}]
+    assert cli("service", "start").exit_code == 0
+    assert calls[-1] == {"append": False}
+    assert cli("service", "start", "--log-level", "invalid").exit_code != 0
+    assert len(calls) == 2
+
+    class Manager:
+        def start(self, append: bool, log_level: LogLevel | None) -> tuple[dict, bool]:
+            assert append is True and log_level == LogLevel.TRACE
+            return status, False
+
+    monkeypatch.setattr(service_cmds, "_rest", lambda *args, **kwargs: None)
+    monkeypatch.setattr(service_cmds, "_manager", lambda *args: Manager())
+    assert cli("service", "start", "--append", "--log-level", "TRACE").exit_code == 0
+
+
 def test_every_rest_mapping_points_to_a_real_command() -> None:
     assert set(OPERATION_COMMANDS.values()) <= command_paths()
 

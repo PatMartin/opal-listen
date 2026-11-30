@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import opal_listener.service.providers.registry as registry
+from opal_listener.logging_config import LogLevel
 from opal_listener.service.lifecycle import (
     ServiceProcessManager,
     pid_alive,
@@ -123,6 +124,54 @@ def test_pid_file_and_tracked_pid(tmp_path: Path, app_settings):
     assert mgr.tracked_pid() is None and not mgr.pid_file.exists()  # stale -> cleared
     mgr.pid_file.write_text(f"{os.getpid()}\n")
     assert mgr.tracked_pid() == os.getpid()
+
+
+def test_launch_forwards_log_level(tmp_path: Path, app_settings, monkeypatch: pytest.MonkeyPatch):
+    calls = []
+
+    def popen(command, **kwargs):
+        calls.append(command)
+        return object()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    mgr = ServiceProcessManager(app_settings, log_dir=tmp_path)
+    mgr.launch(log_level=LogLevel.TRACE)
+    mgr.launch()
+    assert calls[0] == [sys.executable, "-m", "opal_listener", "--log-level", "TRACE"]
+    assert calls[1] == [sys.executable, "-m", "opal_listener"]
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        ("TRACE", {"trace", "debug", "info", "warning", "error", "critical"}),
+        ("DEBUG", {"debug", "info", "warning", "error", "critical"}),
+        ("INFO", {"info", "warning", "error", "critical"}),
+        ("WARN", {"warning", "error", "critical"}),
+        ("ERROR", {"error", "critical"}),
+        ("NONE", set()),
+    ],
+)
+def test_service_entrypoint_log_levels(level: str, expected: set[str]):
+    code = f"""
+import logging
+import opal_listener.__main__ as entry
+logger = logging.getLogger("test-explicit")
+logger.setLevel(logging.ERROR)
+def run(*args, **kwargs):
+    assert kwargs["log_config"] is None
+    later = logging.getLogger("created_later")
+    later.setLevel(5)
+    for level, name in [(5, "trace"), (10, "debug"), (20, "info"), (30, "warning"),
+                        (40, "error"), (50, "critical")]:
+        logger.log(level, name)
+        later.log(level, name)
+entry.uvicorn.run = run
+entry.main(["--no-env-file", "--log-level", {level!r}])
+"""
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    for name in ("trace", "debug", "info", "warning", "error", "critical"):
+        assert result.stderr.count(": " + name + "\n") == (2 if name in expected else 0)
 
 
 # --- engine-role registries ---------------------------------------------------------------------

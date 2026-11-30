@@ -9,6 +9,8 @@ from fastapi import Path as ApiPath
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, RootModel, WithJsonSchema, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from opal_listener.logging_config import LogLevel
+
 NO_MATCH = "no_match"
 
 # Opaque public identifier: stored as an integer PK, exposed as a string on the wire.
@@ -654,11 +656,12 @@ class OpalConfigValidation(BaseModel):
 
 
 class OpalServiceStartOptions(BaseModel):
-    """Kernel OpalServiceStartOptions: open body; only `append` is portable."""
+    """Kernel service start options, with an optional listener-specific logging level."""
 
     model_config = ConfigDict(extra="allow")
 
     append: bool = False
+    log_level: LogLevel | None = None
 
 
 class OpalServiceStatus(BaseModel):

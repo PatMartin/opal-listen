@@ -22,6 +22,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from opal_listener.logging_config import LogLevel
+
 if TYPE_CHECKING:
     from opal_listener.app_settings import AppSettings
 
@@ -125,7 +127,9 @@ class ServiceProcessManager:
             return None
         return pid
 
-    def launch(self, append: bool = False, wait_for_pids: Iterable[int] = ()) -> subprocess.Popen:
+    def launch(
+        self, append: bool = False, wait_for_pids: Iterable[int] = (), log_level: LogLevel | None = None
+    ) -> subprocess.Popen:
         """Spawn `python -m opal_listener` detached, logging to the log file (truncated unless append).
 
         The child records its own pid in the pidfile (OPAL_LISTENER_PID_FILE) and, when
@@ -150,8 +154,11 @@ class ServiceProcessManager:
             else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS}
         )
         try:
+            command = [sys.executable, "-m", "opal_listener"]
+            if log_level is not None:
+                command.extend(["--log-level", log_level.value])
             return subprocess.Popen(
-                [sys.executable, "-m", "opal_listener"],
+                command,
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 env=env,
@@ -161,7 +168,7 @@ class ServiceProcessManager:
             # The child holds its own duplicated handle; the parent's copy is redundant.
             log.close()
 
-    def start(self, append: bool = False) -> tuple[dict, bool]:
+    def start(self, append: bool = False, log_level: LogLevel | None = None) -> tuple[dict, bool]:
         """Start (or restart) the managed server. Returns (status, terminate_self).
 
         A live tracked pid other than self is terminated first; when the tracked
@@ -181,7 +188,7 @@ class ServiceProcessManager:
             stop_pid(tracked)
             self.pid_file.unlink(missing_ok=True)
             previous = tracked
-        proc = self.launch(append=append, wait_for_pids=waits)
+        proc = self.launch(append=append, wait_for_pids=waits, log_level=log_level)
         # Catch immediate spawn failures (most commonly the port already being held by
         # an unmanaged server) rather than reporting a doomed child as running.
         deadline = time.monotonic() + EARLY_DEATH_WINDOW

@@ -1135,7 +1135,7 @@ they fall back to the same local pidfile/log management the server-side ops use 
 
 | Command | Description |
 |---|---|
-| `start [--host H] [--port P] [--data-dir DIR] [--append]` | Start the managed server (replaces a running one). `--append` appends to `logs/opal_listen.log` instead of truncating. Returns immediately. |
+| `start [--host H] [--port P] [--data-dir DIR] [--append] [--log-level LEVEL]` | Start the managed server (replaces a running one). `--append` appends to `logs/opal_listen.log` instead of truncating. Returns immediately. |
 | `stop` | Stop the managed server, if it is running |
 | `log [--lines N]` | Show the last N lines of the managed server's log (default 10) |
 | `perf last\|summary\|history` | Performance metrics sub-group (see [§16](#14-service-perf--performance-metrics)) |
@@ -1153,6 +1153,21 @@ opal listen pipeline status
 python -c "import sounddevice; print(sounddevice.query_devices())"
 opal listen config setting set --name audio_device --value 2
 ```
+
+`--log-level` sets the managed server's Python logging threshold: `TRACE`, `DEBUG`,
+`INFO`, `WARN`, `ERROR`, or `NONE` (suppress Python logs). `TRACE` includes
+records at level 5; it does not add trace messages to code that does not emit them.
+Without the option the existing logging defaults are unchanged. This does not
+control the CLI's logs, native-library output, or action subprocess output.
+
+```bash
+opal listen service start --log-level DEBUG
+```
+
+For REST clients, send `{"log_level": "DEBUG"}` in the optional body of
+`POST /api/v1/service/start`. The option is passed to the replacement process
+whether the server starts through REST or the CLI's local fallback; a remote
+server must support this option.
 
 ---
 

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from opal_listener.logging_config import LogLevel
 from opal_listener.service import lifecycle
 from opal_listener.service.lifecycle import ServiceProcessManager
 
@@ -39,21 +40,27 @@ def test_service_start_launches_managed_server(
     monkeypatch.setattr(
         ServiceProcessManager,
         "launch",
-        lambda self, append=False, wait_for_pids=(): launched.update(append=append) or _FakeProc(),
+        lambda self, append=False, wait_for_pids=(), log_level=None: launched.update(
+            append=append, log_level=log_level
+        ) or _FakeProc(),
     )
-    resp = client.post("/api/v1/service/start", json={"append": True})
+    resp = client.post("/api/v1/service/start", json={"append": True, "log_level": "DEBUG"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["state"] == "running" and body["pid"] == 4242 and body["previous_pid"] is None
-    assert launched == {"append": True}
+    assert launched == {"append": True, "log_level": LogLevel.DEBUG}
     assert client.post("/api/v1/service/start").status_code == 200
+    assert launched == {"append": False, "log_level": None}
+    assert client.post("/api/v1/service/start", json={"log_level": "INVALID"}).status_code == 422
 
 
 def test_service_start_early_death_is_operation_failed(
     client: TestClient, isolated_manager: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        ServiceProcessManager, "launch", lambda self, append=False, wait_for_pids=(): _FakeProc(exit_code=3)
+        ServiceProcessManager,
+        "launch",
+        lambda self, append=False, wait_for_pids=(), log_level=None: _FakeProc(exit_code=3),
     )
     resp = client.post("/api/v1/service/start")
     assert resp.status_code == 500

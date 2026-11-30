@@ -10,12 +10,14 @@ import uvicorn
 
 from opal_listener.app_settings import dotenv_baseline, get_app_settings
 from opal_listener.dotenv import DotenvError, prepare
+from opal_listener.logging_config import LogLevel, configure_logging
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="opal-listen-svc")
     parser.add_argument("--env-file")
     parser.add_argument("--no-env-file", action="store_true")
+    parser.add_argument("--log-level", choices=[level.value for level in LogLevel])
     args = parser.parse_args(argv)
     try:
         prepare(env_file=args.env_file, no_env_file=args.no_env_file, baseline=dotenv_baseline())
@@ -34,7 +36,13 @@ def main(argv: list[str] | None = None) -> None:
     if pid_file:
         Path(pid_file).write_text(str(os.getpid()))
     settings = get_app_settings()
-    uvicorn.run("opal_listener.main:app_factory", factory=True, host=settings.host, port=settings.port)
+    if args.log_level is None:
+        uvicorn.run("opal_listener.main:app_factory", factory=True, host=settings.host, port=settings.port)
+    else:
+        configure_logging(LogLevel(args.log_level))
+        uvicorn.run(
+            "opal_listener.main:app_factory", factory=True, host=settings.host, port=settings.port, log_config=None
+        )
 
 
 if __name__ == "__main__":
