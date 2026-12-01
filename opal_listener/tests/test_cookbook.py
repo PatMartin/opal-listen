@@ -502,7 +502,7 @@ def test_cookbook_part2_recipes_21_to_40(tmp_path: Path, monkeypatch: pytest.Mon
 
         # --- Recipe 33: Contract-of-record auditing ---
         assert cli("config", "validate").exit_code == 0
-        assert (REPO_ROOT / "openapi" / "opal_listen_v0.6.0.yaml").is_file()
+        assert (REPO_ROOT / "openapi" / "opal_listen_v0.7.0.yaml").is_file()
 
         # --- Recipe 34: Watchdog reachability check ---
         assert cli("pipeline", "status").exit_code == 0

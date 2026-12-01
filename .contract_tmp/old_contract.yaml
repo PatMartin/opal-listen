@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voice Intent API
-  version: '0.6.0'
+  version: '0.5.0'
   description: "Wakeword, STT, intent recognition, and slot extraction engine\n\n\
     OPAL SUITE STANDARD v2.0.0 (normative; follows the shared kernel version)\nX-Opal-Session-Id is an optional logical\
     \ context identifier; it does not create a server-managed session or grant authorization.\
@@ -17,8 +17,9 @@ info:
     \ IDs. Never trust these values for access control. Propagate them into derived\
     \ ZeroMQ envelope metadata. All identifiers are opaque 1..128-character printable\
     \ ASCII tokens with no control/whitespace characters; client-supplied invalid\
-    \ values yield 422.\nStandard settings routes: GET /api/v1/config/setting/ for the flat map plus GET, PUT and
-    \ DELETE /api/v1/config/setting/{key} for individual overrides; configuration snapshots via
+    \ values yield 422.\nStandard health routes: /api/v1/health/, /api/v1/health/live,\
+    \ /api/v1/health/ready. Settings: GET /api/v1/setting/ for the flat map plus GET, PUT and
+    \ DELETE /api/v1/setting/{key} for individual overrides; configuration snapshots via
     \ POST /api/v1/config/save, /config/load and /config/validate. Mutable configuration uses strong ETags and mandatory If-Match\
     \ with 428 missing, 412 stale. For bounded configuration catalogs return full\
     \ arrays (subject to explicit deployment caps); growing histories return bounded\
@@ -33,7 +34,7 @@ info:
     \ (currently '2.0' \u2014 the\n    envelope emitted on opal.listen.intent.match). The OPAL suite standard follows the shared kernel version (currently v3.0.0).\n\
     \n    Event publication: external intent-match events are published only when\
     \ setting\n    event_publication_enabled is true (default false, live-toggleable\
-    \ via PUT /api/v1/config/setting/event_publication_enabled).\n    Recognition results from the diagnostic sources\
+    \ via PUT /api/v1/setting/event_publication_enabled).\n    Recognition results from the diagnostic sources\
     \ (\"text\" via POST /api/v1/recognition/test_text and\n    \"audio\" via POST\
     \ /api/v1/recognition/test_audio) are always evaluated, logged and streamed locally\n\
     \    but never published externally; only live microphone (\"mic\") matches are\
@@ -1066,9 +1067,9 @@ paths:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_item'
   /api/v1/profile/{profile_id}/activate:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/profile_activate'
-  /api/v1/config/setting/:
+  /api/v1/setting/:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_collection'
-  /api/v1/config/setting/{key}:
+  /api/v1/setting/{key}:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/settings_key'
   /api/v1/config/save:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/config_save'
@@ -1684,14 +1685,28 @@ paths:
               $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
         '422':
           $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
+  /api/v1/health/:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/health'
+  /api/v1/health/live:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_live'
+  /api/v1/health/ready:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/health_ready'
   /api/v1/service/start:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_start'
   /api/v1/service/stop:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_stop'
   /api/v1/service/log:
     $ref: './shared/opal_kernel.yaml#/components/pathItems/service_log'
+  /api/v1/persona/:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_collection'
+  /api/v1/persona/{persona_id}/validate:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_validate'
+  /api/v1/persona/{persona_id}:
+    $ref: './shared/opal_kernel.yaml#/components/pathItems/persona_item'
 components:
   parameters:
+    PersonaId:
+      $ref: './shared/opal_kernel.yaml#/components/parameters/OpalPersonaIdParameter'
     WakewordId:
       name: wakeword_id
       in: path
@@ -1743,6 +1758,31 @@ components:
   securitySchemes:
     BearerAuth: {$ref: './shared/opal_kernel.yaml#/components/securitySchemes/BearerAuth'}
   schemas:
+    AudioDevice:
+      properties:
+        index:
+          type: integer
+          title: Index
+        name:
+          type: string
+          title: Name
+        max_input_channels:
+          type: integer
+          title: Max Input Channels
+        default_sample_rate:
+          type: number
+          title: Default Sample Rate
+        is_default:
+          type: boolean
+          title: Is Default
+      type: object
+      required:
+      - index
+      - name
+      - max_input_channels
+      - default_sample_rate
+      - is_default
+      title: AudioDevice
     Body_test_audio_api_v1_recognition_test_audio_post:
       properties:
         file:
@@ -2761,9 +2801,11 @@ tags:
     The active profile''s `shared` values and `modules.opal-listen` compartment supply
     recognition defaults.'
 - name: failed_utterances
+- name: health
 - name: intents
 - name: logs
 - name: performance
+- name: persona
 - name: recognition
 - name: slots
 - name: wakewords
@@ -2810,6 +2852,17 @@ x-opal-profile-namespace:
     fields wakeword_names, confidence_thresholds, vad_settings,
     enabled_intents, enabled_slots, model_paths; see
     docs/PROFILE_MIGRATION.md.
+x-opal-health-details:
+  version: '1.0'
+  description: >-
+    Module-defined members of OpalHealthReport.details. Listen reports its
+    host audio input devices under `audio_devices` - the payload formerly
+    served by the retired /api/v1/health/audio_devices route.
+  members:
+    audio_devices:
+      type: array
+      items:
+        $ref: '#/components/schemas/AudioDevice'
 x-opal-snapshot:
   version: '1.0'
   module: opal-listen
@@ -2817,6 +2870,7 @@ x-opal-snapshot:
   - '1.0.0'
   resources:
   - profiles
+  - personas
   - wakewords
   - intents
   - slots
@@ -2826,4 +2880,4 @@ x-opal-snapshot:
     `OpalConfigSnapshot` envelope and the declared `module` identity and resource
     sections; wrong-module, unsupported-version, and unknown-section snapshots are
     rejected. Snapshots carry persistent desired configuration only:
-    profiles, wakewords, intents, slots; never runtime history, sessions, streams, binaries, or secrets.
+    profiles, personas, wakewords, intents, slots; never runtime history, sessions, streams, binaries, or secrets.

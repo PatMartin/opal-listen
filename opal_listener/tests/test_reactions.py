@@ -309,7 +309,7 @@ def _arm_marker_reaction(service: Any, tmp_path: Path, marker: Path) -> None:
         },
     )
     service._reaction_runner._config_path = config
-    service._reaction_runner._loaded_mtime_ns = None
+    service._reaction_runner._loaded_fingerprint = None
 
 
 def test_mic_match_fires_reaction(client: Any, service: Any, tmp_path: Path) -> None:

@@ -580,7 +580,7 @@ and a fresh Git clone were not rerun.
   [speech settings](../opal_listener/config/stt.yaml).
 - [Cookbook](COOKBOOK.md): more standalone and cross-module recipes.
 - [Architecture](USER_GUIDE.md#3-architecture) and
-  [OpenAPI contract](../openapi/opal_listen_v0.6.0.yaml), including the
+  [OpenAPI contract](../openapi/opal_listen_v0.7.0.yaml), including the
   [shared OPAL kernel](../openapi/shared/opal_kernel.yaml).
 - [Docker deployment notes](USER_GUIDE.md#29-docker),
   [Dockerfile](../Dockerfile) and

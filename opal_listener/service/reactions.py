@@ -2,8 +2,8 @@
 
 Reactions live in ``config_dir/reactions.yaml`` — deliberately outside the database and
 ConfigBundle so the REST API can never write executable commands (API-mutable shell
-commands would be a remote-code-execution vector). The file is re-stat'd on every
-dispatch, so edits hot-reload without a watcher.
+commands would be a remote-code-execution vector). The file's content fingerprint is
+checked on every dispatch, so edits hot-reload without a watcher.
 
 The shape mirrors opal-event's rule/action model (``{path, operator, value}``
 conditions, ``stdin: event_json`` delivery) so reactions migrate to opal-event rules
@@ -13,6 +13,7 @@ unchanged if the suite is later adopted.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -114,15 +115,23 @@ def check_condition(cond: ReactionCondition, payload: dict[str, Any]) -> bool:
     return False
 
 
+def _parse_reactions(raw: bytes, path: Path) -> list[Reaction]:
+    try:
+        data = yaml.safe_load(raw) or {}
+        return ReactionsFile.model_validate(data).reactions
+    except (ValidationError, yaml.YAMLError) as exc:
+        log.warning("reactions file %s is invalid, no reactions will fire: %s", path, exc)
+        return []
+
+
 def load_reactions(path: Path) -> list[Reaction]:
     """Parse reactions.yaml; missing file -> empty set, invalid file -> log + empty set."""
     if not path.is_file():
         return []
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        return ReactionsFile.model_validate(data).reactions
-    except (OSError, ValidationError, yaml.YAMLError) as exc:
-        log.warning("reactions file %s is invalid, no reactions will fire: %s", path, exc)
+        return _parse_reactions(path.read_bytes(), path)
+    except OSError as exc:
+        log.warning("reactions file %s cannot be read, no reactions will fire: %s", path, exc)
         return []
 
 
@@ -151,7 +160,7 @@ class ReactionRunner:
         self._stat_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._loaded_mtime_ns: int | None = None
+        self._loaded_fingerprint: bytes | None = None
         self._loaded: list[Reaction] = []
 
     def start(self) -> None:
@@ -176,14 +185,15 @@ class ReactionRunner:
             }
 
     def _reactions(self) -> list[Reaction]:
-        """Reload the file only when it changed on disk (cheap stat per dispatch)."""
+        """Reload when the file's content changes; unchanged files are not reparsed."""
         try:
-            mtime = self._config_path.stat().st_mtime_ns
+            raw = self._config_path.read_bytes()
         except OSError:
-            mtime = None
-        if mtime != self._loaded_mtime_ns:
-            self._loaded_mtime_ns = mtime
-            self._loaded = load_reactions(self._config_path)
+            raw = None
+        fingerprint = hashlib.sha256(raw).digest() if raw is not None else None
+        if fingerprint != self._loaded_fingerprint:
+            self._loaded_fingerprint = fingerprint
+            self._loaded = _parse_reactions(raw, self._config_path) if raw is not None else []
         return self._loaded
 
     def dispatch(self, payload: dict[str, Any]) -> int:

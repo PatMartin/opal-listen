@@ -1,0 +1,84 @@
+opal-listen [--api-url] [--json] [--timeout] [--env-file] [--no-env-file]
+|-- tree [--ascii]
+|-- gui [--print]
+|-- wakeword
+|   |-- list
+|   |-- show wakeword
+|   |-- add name [--threshold] [--enabled]
+|   |-- update wakeword [--name] [--threshold] [--enabled]
+|   `-- remove wakeword
+|-- intent
+|   |-- list
+|   |-- show intent
+|   |-- add name [--description] [--threshold] [--enabled] [--phrase]
+|   |-- update intent [--name] [--description] [--threshold] [--enabled]
+|   `-- remove intent
+|-- phrase
+|   |-- list intent
+|   |-- add intent phrase
+|   `-- remove intent phrase
+|-- slot
+|   |-- list
+|   |-- show slot
+|   |-- add name [--type] [--description] [--value]
+|   |-- update slot [--name] [--type] [--description]
+|   |-- remove slot
+|   |-- value
+|   |   |-- list slot
+|   |   |-- add slot value [--alias]
+|   |   |-- show slot value
+|   |   `-- remove slot value
+|   `-- alias
+|       |-- list slot value
+|       |-- add slot value alias
+|       |-- show slot value alias
+|       `-- remove slot value alias
+|-- profile
+|   |-- list
+|   |-- show profile
+|   |-- add [name] [--in] [--shared] [--module] [--name] [--description] [--is-active] [--activate] [--wakeword] [--threshold] [--vad] [--intent] [--slot] [--model]
+|   |-- update profile [--in] [--shared] [--module] [--name] [--description] [--is-active] [--wakeword] [--threshold] [--vad] [--intent] [--slot] [--model]
+|   |-- activate profile
+|   `-- remove profile
+|-- test
+|   |-- text text [--save] [--expect-intent] [--verbose]
+|   |-- audio wav [--save] [--require-wakeword] [--expect-intent] [--verbose]
+|   |-- listen [--count] [--duration] [--start] [--verbose]
+|   `-- reaction [--text] [--payload] [--file] [--execute]
+|-- pipeline
+|   |-- start
+|   |-- stop
+|   `-- status
+|-- failed
+|   |-- list [--reviewed] [--limit]
+|   |-- show fu_id
+|   |-- add transcript [--expected-intent] [--notes] [--log-id]
+|   |-- update fu_id [--expected-intent] [--notes] [--reviewed]
+|   `-- remove fu_id
+|-- reaction
+|   |-- path
+|   |-- list
+|   |-- show name
+|   |-- add name [--cond] [--run] [--timeout] [--cwd] [--env] [--enabled]
+|   |-- update name [--name] [--cond] [--clear-conditions] [--run] [--timeout] [--cwd] [--env] [--enabled]
+|   |-- remove name
+|   |-- enable name
+|   |-- disable name
+|   `-- log [--limit]
+|-- config
+|   |-- save [--out]
+|   |-- load [--in] [--yes]
+|   |-- validate [--in]
+|   `-- setting
+|       |-- list
+|       |-- show --name
+|       |-- set --name --value
+|       `-- remove --name
+`-- service
+    |-- start [--host] [--port] [--data-dir] [--append]
+    |-- stop
+    |-- log [--lines]
+    `-- perf
+        |-- last
+        |-- summary [--limit]
+        `-- history [--limit]
