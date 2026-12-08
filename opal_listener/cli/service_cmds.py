@@ -144,7 +144,7 @@ def _manager(host: str | None = None, port: int | None = None, data_dir: Path | 
 def launch_server(host: str, port: int, data_dir: Path | None, replace: bool = True) -> tuple[int, int | None]:
     """Spawn `python -m opal_listener` detached via the shared process manager. Returns
     (launcher pid, replaced pid). Used by `gui`; `service start` prefers the REST op."""
-    manager = _manager(host, port, data_dir)
+    manager = _manager(host or None, port or None, data_dir)
     previous = manager.tracked_pid() if replace else None
     if previous is not None:
         stop_pid(previous)
@@ -176,8 +176,10 @@ def _status_line(status: dict[str, Any]) -> str:
 @service_app.command("start")
 def service_start(
     ctx: typer.Context,
-    host: str = typer.Option("127.0.0.1", "--host"),
-    port: int = typer.Option(8000, "--port", min=1, max=65535),
+    host: str | None = typer.Option(None, "--host", help="Bind host [default: service config / OPAL_LISTENER_HOST]"),
+    port: int | None = typer.Option(
+        None, "--port", min=1, max=65535, help="Bind port [default: service config / OPAL_LISTENER_PORT]"
+    ),
     data_dir: Path | None = typer.Option(None, "--data-dir", help="OPAL_LISTENER_DATA_DIR for the server"),
     append: bool = typer.Option(False, "--append", help="Append to the log file instead of truncating it"),
     log_level: LogLevel | None = typer.Option(

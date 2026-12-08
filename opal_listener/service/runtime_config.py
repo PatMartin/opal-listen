@@ -12,6 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from opal_listener.app_settings import AppSettings
 from opal_listener.models.config_schemas import ConfigBundle, ProfileSpec
 from opal_listener.service.audio.vad import VadSettings
 from opal_listener.service.nlu.engine import (
@@ -30,6 +31,7 @@ from opal_listener.service.settings_registry import (
     Scalar,
     SettingValueError,
     effective_settings,
+    overlay_problems,
     parse_setting,
     to_storage,
 )
@@ -123,7 +125,9 @@ def _validate_settings(bundle: ConfigBundle, report: CompileReport) -> dict[str,
     return stored
 
 
-def compile_bundle(bundle: ConfigBundle, version: int = 0) -> tuple[CompileReport, RuntimeSnapshot | None]:
+def compile_bundle(
+    bundle: ConfigBundle, version: int = 0, app_settings: AppSettings | None = None
+) -> tuple[CompileReport, RuntimeSnapshot | None]:
     """Validate everything and build the runtime snapshot for the active profile."""
     report = CompileReport()
 
@@ -143,7 +147,8 @@ def compile_bundle(bundle: ConfigBundle, version: int = 0) -> tuple[CompileRepor
             report.errors.append(f"slot '{slot.name}': duplicate value '{dup}'")
 
     stored_settings = _validate_settings(bundle, report)
-    settings = effective_settings(stored_settings)
+    settings = effective_settings(stored_settings, app_settings)
+    report.warnings.extend(overlay_problems())
 
     known = {
         "wakewords": {w.name for w in bundle.wakewords},

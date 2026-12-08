@@ -263,7 +263,7 @@ def test_event_publication_enable_disable(client: TestClient, fake_provider: typ
 
     service = client.app.state.listener  # type: ignore[attr-defined]
     publisher = service.event_publisher
-    assert client.get("/api/v1/config/setting/").json()["event_publication_enabled"] == "false"
+    assert client.get("/api/v1/config/setting/").json()["event_publication_enabled"] is False
 
     def run_once(expected_log_total: int) -> None:
         fake_provider.script.append("turn on the kitchen light")
@@ -280,14 +280,14 @@ def test_event_publication_enable_disable(client: TestClient, fake_provider: typ
 
     # dedup_window_ms=0 keeps this test focused on the publication toggle (dedup is tested separately)
     updated = patch_settings(client, event_publication_enabled="true", dedup_window_ms="0")
-    assert updated.status_code == 200 and updated.json()["event_publication_enabled"] == "true"
+    assert updated.status_code == 200 and updated.json()["event_publication_enabled"] is True
     run_once(2)
     assert len(publisher.events) == 1
     topic, payload = publisher.events[0]
     assert topic == INTENT_MATCH_TOPIC and payload["intent_name"] == "light_turn_on"
 
     updated = patch_settings(client, event_publication_enabled="false")
-    assert updated.status_code == 200 and updated.json()["event_publication_enabled"] == "false"
+    assert updated.status_code == 200 and updated.json()["event_publication_enabled"] is False
     run_once(3)
     assert len(publisher.events) == 1  # no further events after disabling
 
@@ -296,7 +296,7 @@ def test_live_runtime_duplicate_results_are_flagged(client: TestClient, fake_pro
     service = client.app.state.listener  # type: ignore[attr-defined]
     updated = patch_settings(client, cooldown_ms="0", dedup_window_ms="60000", event_publication_enabled="true")
     assert updated.status_code == 200
-    assert (updated.json()["cooldown_ms"], updated.json()["dedup_window_ms"]) == ("0", "60000")
+    assert (updated.json()["cooldown_ms"], updated.json()["dedup_window_ms"]) == (0, 60000)
     fake_provider.script.extend(["what time is it", "what time is it"])
     published: list[dict[str, Any]] = []
     original = service.bus.publish
@@ -361,7 +361,7 @@ def test_live_runtime_different_slots_publish_distinct_events(client: TestClient
 def test_watchdog_restarts_silent_audio_source(client: TestClient, fake_provider: type) -> None:
     service = client.app.state.listener  # type: ignore[attr-defined]
     updated = patch_settings(client, audio_watchdog_timeout_ms="500")
-    assert updated.status_code == 200 and updated.json()["audio_watchdog_timeout_ms"] == "500"
+    assert updated.status_code == 200 and updated.json()["audio_watchdog_timeout_ms"] == 500
     sources: list[ScriptedSource] = []
 
     def factory(settings: dict[str, Any]) -> ScriptedSource:

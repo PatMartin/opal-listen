@@ -128,8 +128,10 @@ A valid model directory contains `am/` and `conf/` subdirectories.
 
 ### 2.4 Environment variables
 
-Process-level settings come from environment variables or a `.env` file in the working directory. The
-prefix is `OPAL_LISTENER_`.
+Process-level settings come from environment variables, an optional `.env` file in the working
+directory, or the YAML service config (`$OPAL_LISTENER_CONFIG` / `./config/service.yaml`).
+The prefix is `OPAL_LISTENER_`; precedence is CLI args → environment → `.env` → `service.yaml` →
+defaults. See [CONFIGURATION.md](CONFIGURATION.md) for the full reference.
 
 | Variable | Default | Purpose |
 |---|---|---|

@@ -18,3 +18,4 @@ resources/vosk/
 logs/
 !.env.example
 local/
+.contract_tmp/

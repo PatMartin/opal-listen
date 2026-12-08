@@ -1,16 +1,98 @@
-"""Process-level configuration (environment variables), distinct from DB-stored settings."""
+"""Process-level configuration, distinct from DB-stored settings.
+
+Precedence (highest first): explicit init arguments / CLI flags, OS environment
+variables, the optional dotenv file (folded into the environment by dotenv.prepare,
+never overriding real variables), the YAML service config, then built-in defaults.
+
+YAML discovery: $OPAL_LISTENER_CONFIG, else ./config/service.yaml when present.
+The file holds a flat `service:` mapping of AppSettings fields; secrets stay
+environment-only and unknown keys are rejected.
+"""
 
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
+import yaml
 from pydantic import AliasChoices, Field, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
+
+from opal_listener.logging_config import LogLevel
 
 PACKAGE_DIR = Path(__file__).resolve().parent
+
+CONFIG_FILE_VAR = "OPAL_LISTENER_CONFIG"
+DEFAULT_CONFIG_FILE = Path("config/service.yaml")
+
+# Secret material is environment-only; naming these fields in the YAML file is a hard
+# error so a credential can never be committed into the persistent configuration file.
+SECRET_FIELDS = frozenset({"api_token", "opal_event_token"})
+
+
+class ServiceConfigError(ValueError):
+    """Raised for an unreadable, malformed or semantically invalid service config file."""
+
+
+def _config_file_path() -> Path | None:
+    env = os.environ.get(CONFIG_FILE_VAR)
+    if env:
+        return Path(env).expanduser()
+    return DEFAULT_CONFIG_FILE if DEFAULT_CONFIG_FILE.is_file() else None
+
+
+def _load_service_yaml() -> dict[str, Any]:
+    """Read and validate the YAML service config; {} when no file applies."""
+    path = _config_file_path()
+    if path is None:
+        return {}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ServiceConfigError(f"cannot read service config {path}: {exc}") from exc
+    try:
+        raw = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ServiceConfigError(f"{path}: invalid YAML: {exc}") from exc
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ServiceConfigError(f"{path}: top level must be a mapping")
+    section = raw.get("service", raw)
+    if not isinstance(section, dict):
+        raise ServiceConfigError(f"{path}: 'service' must be a mapping")
+    secrets = sorted(str(k) for k in section if k in SECRET_FIELDS)
+    if secrets:
+        raise ServiceConfigError(
+            f"{path}: {', '.join(secrets)} must not be stored in the config file; "
+            "set the matching environment variable(s) instead"
+        )
+    unknown = sorted(str(k) for k in section if k not in AppSettings.model_fields)
+    if unknown:
+        raise ServiceConfigError(f"{path}: unknown service config key(s): {', '.join(unknown)}")
+    return dict(section)
+
+
+class _ServiceYamlSource(PydanticBaseSettingsSource):
+    """Settings source contributing YAML service-config values (below env, above defaults)."""
+
+    def __init__(self, settings_cls: type[BaseSettings]) -> None:
+        super().__init__(settings_cls)
+        self._values = _load_service_yaml()
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        return self._values.get(field_name), field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        return {k: v for k, v in self._values.items() if k in self.settings_cls.model_fields}
 
 
 class AppSettings(BaseSettings):
@@ -60,6 +142,25 @@ class AppSettings(BaseSettings):
         default="http",
         validation_alias=AliasChoices("event_transport", "OPAL_EVENT_TRANSPORT", "OPAL_LISTENER_EVENT_TRANSPORT"),
     )
+    # Python logging level for the service process (None = uvicorn/default logging).
+    log_level: LogLevel | None = None
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (
+            init_settings,
+            env_settings,
+            dotenv_settings,
+            _ServiceYamlSource(settings_cls),
+            file_secret_settings,
+        )
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -87,25 +188,36 @@ class AppSettings(BaseSettings):
 
 
 def dotenv_baseline() -> dict[str, object]:
-    defaults = AppSettings.model_construct()
-    return {
-        "OPAL_LISTENER_DATA_DIR": defaults.data_dir,
-        "OPAL_LISTENER_DATABASE_FILE": defaults.database_file,
-        "OPAL_LISTENER_CONFIG_DIR": defaults.config_dir,
-        "OPAL_LISTENER_VOSK_MODEL_PATH": defaults.vosk_model_path,
-        "OPAL_LISTENER_HOST": defaults.host,
-        "OPAL_LISTENER_PORT": defaults.port,
-        "OPAL_LISTENER_SAY_MOUNT_PATH": defaults.say_mount_path,
-        "OPAL_LISTENER_CORS_ORIGINS": ",".join(defaults.cors_origins),
-        "OPAL_LISTENER_MAX_UPLOAD_BYTES": defaults.max_upload_bytes,
-        "OPAL_LISTENER_REACTION_LOG_MAX_BYTES": defaults.reaction_log_max_bytes,
-        "OPAL_LISTENER_SEED_ON_EMPTY": defaults.seed_on_empty,
+    """Values for a generated .env snapshot: YAML service config over built-in defaults.
+
+    The OS environment is deliberately not consulted — the snapshot mirrors the
+    persistent file configuration; real environment variables always win at runtime.
+    """
+    resolved = AppSettings.model_construct(**_load_service_yaml())
+    baseline = {
+        "OPAL_LISTENER_DATA_DIR": resolved.data_dir,
+        "OPAL_LISTENER_DATABASE_FILE": resolved.database_file,
+        "OPAL_LISTENER_CONFIG_DIR": resolved.config_dir,
+        "OPAL_LISTENER_VOSK_MODEL_PATH": resolved.vosk_model_path,
+        "OPAL_LISTENER_HOST": resolved.host,
+        "OPAL_LISTENER_PORT": resolved.port,
+        "OPAL_LISTENER_SAY_MOUNT_PATH": resolved.say_mount_path,
+        "OPAL_LISTENER_CORS_ORIGINS": ",".join(resolved.cors_origins),
+        "OPAL_LISTENER_MAX_UPLOAD_BYTES": resolved.max_upload_bytes,
+        "OPAL_LISTENER_REACTION_LOG_MAX_BYTES": resolved.reaction_log_max_bytes,
+        "OPAL_LISTENER_SEED_ON_EMPTY": resolved.seed_on_empty,
         "OPAL_LISTENER_API_TOKEN": "<set-a-token>",
-        "OPAL_LISTENER_XPUB_URL": defaults.xpub_url,
-        "OPAL_LISTENER_OPAL_EVENT_URL": defaults.opal_event_url,
+        "OPAL_LISTENER_XPUB_URL": resolved.xpub_url,
+        "OPAL_LISTENER_OPAL_EVENT_URL": resolved.opal_event_url,
         "OPAL_LISTENER_OPAL_EVENT_TOKEN": "<set-a-token>",
-        "OPAL_LISTENER_EVENT_TRANSPORT": defaults.event_transport,
+        "OPAL_LISTENER_EVENT_TRANSPORT": resolved.event_transport,
     }
+    if resolved.log_level is not None:
+        baseline["OPAL_LISTENER_LOG_LEVEL"] = resolved.log_level
+    path = _config_file_path()
+    if path is not None:
+        baseline[CONFIG_FILE_VAR] = str(path)
+    return baseline
 
 
 @lru_cache

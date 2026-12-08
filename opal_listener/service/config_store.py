@@ -8,6 +8,7 @@ import yaml
 from pydantic import ValidationError
 from sqlmodel import Session, delete, select
 
+from opal_listener.app_settings import AppSettings
 from opal_listener.models.config_schemas import (
     CONFIG_FILES,
     ConfigBundle,
@@ -30,7 +31,7 @@ from opal_listener.models.tables import (
 )
 from opal_listener.service.concurrency import compute_etag
 from opal_listener.service.nlu.normalizer import normalize_text
-from opal_listener.service.settings_registry import SETTINGS, effective_settings, keys_in_group, to_storage
+from opal_listener.service.settings_registry import SETTINGS, configured_settings, keys_in_group, to_storage
 
 
 class ConfigFileError(ValueError):
@@ -43,8 +44,10 @@ def stored_settings(session: Session) -> dict[str, str]:
     return {s.key: s.value for s in session.exec(select(Setting)).all()}
 
 
-def export_bundle(session: Session) -> ConfigBundle:
-    settings = effective_settings(stored_settings(session))
+def export_bundle(session: Session, app_settings: AppSettings | None = None) -> ConfigBundle:
+    # Configured (persisted) values — never environment overlays, which are deployment
+    # overrides and must not leak into exports or be persisted by a later load.
+    settings = configured_settings(stored_settings(session), app_settings)
     return ConfigBundle(
         exported_at=utc_now(),
         wakewords=[
@@ -89,13 +92,13 @@ def export_bundle(session: Session) -> ConfigBundle:
     )
 
 
-def config_etag(session: Session) -> str:
+def config_etag(session: Session, app_settings: AppSettings | None = None) -> str:
     """ETag over the complete logical configuration (If-Match scope for import/restore).
 
     exported_at is volatile metadata and deliberately excluded so the tag is stable
     for an unchanged configuration.
     """
-    payload = export_bundle(session).model_dump(mode="json")
+    payload = export_bundle(session, app_settings).model_dump(mode="json")
     payload.pop("exported_at", None)
     return compute_etag(payload)
 

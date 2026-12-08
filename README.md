@@ -824,10 +824,16 @@ The browser console at `/ui/opal-listen.html` is bundled with the service, not a
 
 ### Environment and settings
 
-Process-level settings come from environment variables or a local `.env` file. Mutable recognition settings live in SQLite and can be changed with `opal listen config setting set`. Exportable YAML catalogs seed the database on a fresh install and can be imported later.
+Configuration has two layers (full details in [docs/CONFIGURATION.md](docs/CONFIGURATION.md)):
+
+- **Process config** — host/port, data dir, logging, models, event transport, secrets. Resolved as **CLI args → environment → `.env` → `service.yaml` → defaults**. The YAML file is discovered via `$OPAL_LISTENER_CONFIG` or `./config/service.yaml`; secrets are environment-only and rejected from the file.
+- **Domain config** — wakewords, intents, slots, profiles, runtime settings. Stored in SQLite, seeded on a fresh install from the packaged YAML catalogs, and saved/loaded/validated as snapshot envelopes (`config save|load|validate`). Individual keys update through `opal listen config setting set`.
+
+Every registered runtime setting also accepts an `OPAL_LISTENER_<SETTING>` environment overlay that masks — but never rewrites — the persisted value; `GET /api/v1/config/setting/{key}` reports the provenance (`source`: `default`/`persisted`/`dotenv`/`environment`).
 
 | Setting | Default / notes |
 | --- | --- |
+| `OPAL_LISTENER_CONFIG` | `./config/service.yaml` when present |
 | `OPAL_LISTENER_HOST` | `0.0.0.0`; restrict to `127.0.0.1` for local-only use |
 | `OPAL_LISTENER_PORT` | `8000` |
 | `OPAL_LISTENER_DATA_DIR` | `var`, containing SQLite and the managed snapshot |
@@ -883,8 +889,10 @@ opal-listen/
 ├── opal-listen.png                   project artwork
 ├── README.md                         this guide
 ├── pyproject.toml                    package / CLI entry points
+├── config/service.yaml               process config (deployment defaults, env-overridable)
 ├── openapi/                          OpenAPI reference (opal_listen_v0.7.0.yaml + shared kernel)
 ├── docs/
+│   ├── CONFIGURATION.md              config architecture and reference
 │   ├── QUICKSTART.md                 setup walkthrough
 │   ├── CLI.md                        exhaustive CLI reference
 │   ├── USER_GUIDE.md                 detailed operating guide
@@ -927,4 +935,4 @@ The rest of OPAL can take it from there.
 
 ## Dotenv configuration
 
-See [docs/DOTENV.md](docs/DOTENV.md) for `.env` loading, initialization, precedence, and `--env-file` / `--no-env-file` behavior.
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md#dotenv-env) for `.env` loading, initialization, precedence, and `--env-file` / `--no-env-file` behavior.

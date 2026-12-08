@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlmodel import Session, delete, select
 
+from opal_listener.app_settings import AppSettings
 from opal_listener.models import schemas as s
 from opal_listener.models.tables import (
     Intent,
@@ -50,7 +51,7 @@ def _issue(code: str, path: str, message: str) -> s.OpalValidationIssue:
     return s.OpalValidationIssue(code=code, path=path, message=message)
 
 
-def _setting_overrides(session: Session) -> dict[str, Any]:
+def _setting_overrides(session: Session, app_settings: AppSettings | None) -> dict[str, Any]:
     stored = stored_settings(session)
     overrides: dict[str, Any] = {}
     for key, definition in SETTINGS.items():
@@ -61,18 +62,18 @@ def _setting_overrides(session: Session) -> dict[str, Any]:
             value = parse_setting(key, raw)
         except SettingValueError:
             continue
-        if value != definition.default_value():
+        if value != definition.default_value(app_settings):
             overrides[key] = value
     return overrides
 
 
-def build_snapshot(session: Session) -> s.OpalConfigSnapshot:
+def build_snapshot(session: Session, app_settings: AppSettings | None = None) -> s.OpalConfigSnapshot:
     intents = session.exec(select(Intent).order_by(Intent.id)).all()
     return s.OpalConfigSnapshot(
         format_version=SNAPSHOT_FORMAT_VERSION,
         module=SNAPSHOT_MODULE,
         created_at=utc_now(),
-        settings=_setting_overrides(session),
+        settings=_setting_overrides(session, app_settings),
         resources={
             "profiles": [
                 {
@@ -131,9 +132,9 @@ def build_snapshot(session: Session) -> s.OpalConfigSnapshot:
     )
 
 
-def config_revision(session: Session) -> str:
+def config_revision(session: Session, app_settings: AppSettings | None = None) -> str:
     """Strong live-configuration revision over the snapshot scope (If-Match for config load)."""
-    payload = build_snapshot(session).model_dump(mode="json")
+    payload = build_snapshot(session, app_settings).model_dump(mode="json")
     payload.pop("created_at", None)
     return compute_etag(payload)
 
@@ -146,7 +147,9 @@ def _item_id(item: Any) -> int | None:
     return None
 
 
-def apply_snapshot(session: Session, snapshot: s.OpalConfigSnapshot) -> dict[str, int]:
+def apply_snapshot(
+    session: Session, snapshot: s.OpalConfigSnapshot, app_settings: AppSettings | None = None
+) -> dict[str, int]:
     """Replace all declarative configuration with the snapshot (caller owns the transaction)."""
     # The regression_tests table is intentionally untouched: v0.5.0 retired the section and
     # the table is inert archival data, never recreated or cleared by loads.
@@ -237,7 +240,9 @@ def apply_snapshot(session: Session, snapshot: s.OpalConfigSnapshot) -> dict[str
     for key, definition in SETTINGS.items():
         row = existing.get(key) or Setting(key=key, value="")
         row.value = (
-            to_storage(snapshot.settings[key]) if key in snapshot.settings else to_storage(definition.default_value())
+            to_storage(snapshot.settings[key])
+            if key in snapshot.settings
+            else to_storage(definition.default_value(app_settings))
         )
         row.updated_at = now
         session.add(row)

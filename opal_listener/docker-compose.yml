@@ -17,6 +17,8 @@ services:
       OPAL_LISTENER_DATA_DIR: /data
       OPAL_LISTENER_CONFIG_DIR: /config
       OPAL_LISTENER_VOSK_MODEL_PATH: /models/${VOSK_MODEL_NAME:-vosk-model-small-en-us-0.15}
+      # optional: persistent service config (host/port/logging/...) mounted from the host
+      # OPAL_LISTENER_CONFIG: /config/service.yaml
     volumes:
       - listener_data:/data
       - ./config:/config:ro

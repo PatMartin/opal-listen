@@ -22,7 +22,9 @@ from opal_listener.service.listener_service import ListenerService
 from opal_listener.service.settings_registry import (
     SETTINGS,
     SettingValueError,
+    effective_settings,
     parse_setting,
+    setting_overlay,
     to_storage,
 )
 from opal_listener.view.api.deps import get_service
@@ -62,18 +64,38 @@ def _setting_read(svc: ListenerService, row: Setting, key: str) -> SettingRead:
     except SettingValueError:
         configured = row.value
     has_override = configured != default
+    overlay = setting_overlay(key)
+    warnings = None
+    if overlay is not None and overlay.error is not None:
+        warnings = [
+            {"code": "invalid_overlay", "path": overlay.env_name, "message": f"{overlay.error} — overlay ignored"}
+        ]
+    elif overlay is not None and has_override:
+        warnings = [
+            {
+                "code": "masked_override",
+                "path": f"settings.{key}",
+                "message": f"{overlay.env_name} environment overlay masks the persisted value",
+            }
+        ]
+    effective = overlay.value if overlay is not None and overlay.value is not None else configured
+    if overlay is not None and overlay.value is not None:
+        source = overlay.source
+    else:
+        source = "persisted" if has_override else "default"
     return SettingRead(
         id=row.id or 0,
         key=key,
-        value=configured,
+        value=effective,
         configured_value=configured,
         updated_at=row.updated_at,
         default=default,
         has_override=has_override,
-        is_default=not has_override,
-        source="persisted" if has_override else "default",
+        is_default=source == "default",
+        source=source,
         restart_required=definition.restart_required,
-        pending_restart=svc.setting_pending_restart(key, configured),
+        pending_restart=svc.setting_pending_restart(key, effective),
+        warnings=warnings,
     )
 
 
@@ -84,11 +106,17 @@ def _known_key(key: str) -> str:
 
 
 @router.get("/", response_model=OpalSettingsMap, responses=OPAL_422_RESPONSE, operation_id="opal_setting_list")
-def opal_setting_list(response: Response, svc: ListenerService = Depends(get_service)) -> dict[str, str]:
+def opal_setting_list(response: Response, svc: ListenerService = Depends(get_service)) -> dict[str, Any]:
+    """The portable settings map: registered keys to *effective* native JSON values.
+
+    The ETag still covers the persisted map (the If-Match scope for writes); the
+    returned values include valid environment/dotenv overlays, per the kernel
+    OpalSettingsMap semantics ("never stringified").
+    """
     with svc.db.session() as session:
         data = _all_settings(session)
     response.headers["ETag"] = compute_etag(data)
-    return data
+    return effective_settings(data, svc.app_settings)
 
 
 @router.get(

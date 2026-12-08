@@ -1135,7 +1135,7 @@ they fall back to the same local pidfile/log management the server-side ops use 
 
 | Command | Description |
 |---|---|
-| `start [--host H] [--port P] [--data-dir DIR] [--append] [--log-level LEVEL]` | Start the managed server (replaces a running one). `--append` appends to `logs/opal_listen.log` instead of truncating. Returns immediately. |
+| `start [--host H] [--port P] [--data-dir DIR] [--append] [--log-level LEVEL]` | Start the managed server (replaces a running one). `--append` appends to `logs/opal_listen.log` instead of truncating. Returns immediately. Unspecified flags leave the server's own resolution (env → `.env` → `service.yaml` → defaults) in charge. |
 | `stop` | Stop the managed server, if it is running |
 | `log [--lines N]` | Show the last N lines of the managed server's log (default 10) |
 | `perf last\|summary\|history` | Performance metrics sub-group (see [§16](#14-service-perf--performance-metrics)) |

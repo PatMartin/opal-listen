@@ -100,8 +100,10 @@ the service creates/migrates SQLite and seeds an empty database from the package
 
 | Environment variable | Default / purpose |
 | --- | --- |
-| `OPAL_LISTENER_HOST` | `0.0.0.0` for the foreground executable; managed `service start` defaults to `127.0.0.1` |
+| `OPAL_LISTENER_CONFIG` | YAML service config file; defaults to `./config/service.yaml` when present |
+| `OPAL_LISTENER_HOST` | `0.0.0.0` for the foreground executable; `service start --host` overrides it |
 | `OPAL_LISTENER_PORT` | `8000` |
+| `OPAL_LISTENER_LOG_LEVEL` | unset (uvicorn default logging) |
 | `OPAL_LISTEN_API_URL` | CLI target, `http://localhost:8000` (**no `ER`**) |
 | `OPAL_LISTENER_DATA_DIR` | `var`, relative to the service working directory |
 | `OPAL_LISTENER_DATABASE_FILE` | `opal_listener.db` inside the data directory |

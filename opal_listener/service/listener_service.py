@@ -308,12 +308,12 @@ class ListenerService:
         if self._snapshot and self._snapshot.settings.get("auto_start_listener"):
             self.start()
 
-    def setting_pending_restart(self, key: str, configured: Any) -> bool:
-        """True when a restart-only setting's desired value diverges from the startup value."""
+    def setting_pending_restart(self, key: str, effective: Any) -> bool:
+        """True when a restart-only setting's desired effective value diverges from the startup value."""
         if not SETTINGS[key].restart_required:
             return False
         running = self._startup_setting_values.get(key, SETTINGS[key].default_value(self.app_settings))
-        return configured != running
+        return effective != running
 
     def shutdown(self) -> None:
         with self._lifecycle_lock:
@@ -337,7 +337,7 @@ class ListenerService:
         except ValueError as exc:
             log.error("cannot seed from %s: %s", self.app_settings.config_dir, exc)
             return
-        report, _ = compile_bundle(bundle)
+        report, _ = compile_bundle(bundle, app_settings=self.app_settings)
         if not report.ok:
             log.error("seed config invalid: %s", "; ".join(report.errors))
             return
@@ -364,7 +364,9 @@ class ListenerService:
 
     def reload(self) -> RuntimeSnapshot:
         with self._config_lock, self.db.session() as session:
-            report, snapshot = compile_bundle(export_bundle(session), self._version + 1)
+            report, snapshot = compile_bundle(
+                export_bundle(session, self.app_settings), self._version + 1, app_settings=self.app_settings
+            )
             if snapshot is None:
                 raise ConfigInvalidError(report)
             self._apply(snapshot)
@@ -417,7 +419,9 @@ class ListenerService:
                 yield session
                 session.flush()
                 session.expire_all()
-                report, snapshot = compile_bundle(export_bundle(session), self._version + 1)
+                report, snapshot = compile_bundle(
+                    export_bundle(session, self.app_settings), self._version + 1, app_settings=self.app_settings
+                )
                 if snapshot is None:
                     raise ConfigInvalidError(report)
                 self._check_provider_change(snapshot)
@@ -432,7 +436,7 @@ class ListenerService:
         from opal_listener.service.snapshots import config_revision
 
         with self.db.session() as session:
-            return config_revision(session)
+            return config_revision(session, self.app_settings)
 
     # --- providers ----------------------------------------------------------------------------
 
