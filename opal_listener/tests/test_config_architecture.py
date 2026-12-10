@@ -136,7 +136,7 @@ def test_secret_fields_are_rejected_in_yaml(tmp_path: Path, secret: str) -> None
 
 
 def test_no_config_file_means_defaults(tmp_path: Path) -> None:
-    assert AppSettings().port == 8000  # tmp cwd has no config/service.yaml
+    assert AppSettings().port == 42001  # tmp cwd has no config/service.yaml
     assert _load_service_yaml() == {}
 
 

@@ -107,8 +107,6 @@ The default model path in the code is machine-specific, so **set this variable**
 ### 3. Start the API service
 
 ~~~bash
-# Local-only is safest for your first run.
-export OPAL_LISTENER_HOST=127.0.0.1
 opal-listen-svc
 ~~~
 
@@ -126,11 +124,11 @@ On first start, the service migrates its SQLite database (by default `var/opal_l
 
 | Interface | Default URL |
 | --- | --- |
-| API | `http://127.0.0.1:8000` |
-| Swagger UI | `http://127.0.0.1:8000/docs` |
-| Built-in web console | `http://127.0.0.1:8000/ui/opal-listen.html` |
+| API | `http://127.0.0.1:42001` |
+| Swagger UI | `http://127.0.0.1:42001/docs` |
+| Built-in web console | `http://127.0.0.1:42001/ui/opal-listen.html` |
 
-The application **binds all interfaces by default** (`0.0.0.0`) and does not include API authentication. The local-only override above is intentional. Do not expose the default server to the public internet; use a trusted network and appropriate access controls if you make it reachable from other machines.
+The application **binds loopback only by default** (`127.0.0.1`) and does not include API authentication. Set `OPAL_LISTENER_HOST=0.0.0.0` to expose it on all interfaces — do not expose the server to the public internet; use a trusted network and appropriate access controls.
 
 ### 4. Make your first recognition
 
@@ -182,7 +180,7 @@ This is the **implemented** command tree, not a wish list. It follows the [actua
 opal
 └── listen
     │  Global options (after "listen", before the subcommand):
-    │  --api-url URL                 [env OPAL_LISTEN_API_URL; localhost:8000]
+    │  --api-url URL                 [env OPAL_LISTEN_API_URL; localhost:42001]
     │  --json                        raw JSON output
     │  --timeout SECONDS             HTTP timeout, default 60
     │
@@ -344,7 +342,7 @@ opal listen config setting set --name wakeword_distractors --value "commuter,com
 **Why it matters:** The Vosk wakeword path uses a fast candidate detector and confirmation stage with distractor words. the `?debug=true` stream (`GET /api/v1/recognition/stream?debug=true`) displays candidates, confirmations, rejections, and sound levels. A higher threshold can lower false triggers at the cost of missed commands.
 
 ~~~bash
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 ~~~
 
 The live pipeline is **wakeword gated**. `test text` is an intentional diagnostic shortcut; it isn't proof your microphone would wake on the same sentence.
@@ -470,7 +468,7 @@ opal listen profile show noisy_room
 opal listen profile show car
 
 # Monitor room noise first on the debug stream.
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 
 # Try the built-in TV/music profile.
 opal listen profile activate noisy_room
@@ -521,7 +519,7 @@ opal listen config setting set --name audio_device --value "USB"
 
 opal listen pipeline status
 opal listen pipeline start
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 opal listen pipeline status
 opal listen pipeline stop
 ~~~
@@ -694,14 +692,14 @@ OPAL Event: rule checks intent + room
 A trusted script, local HTTP endpoint, or Python plugin
 ~~~
 
-In current code, the **default delivery transport is HTTP** to OPAL Event's `POST /api/v1/event/` endpoint (default `http://127.0.0.1:8080`). Direct ZeroMQ is an alternative, chosen at **server startup**.
+In current code, the **default delivery transport is HTTP** to OPAL Event's `POST /api/v1/event/` endpoint (default `http://127.0.0.1:42000`). Direct ZeroMQ is an alternative, chosen at **server startup**.
 
 Start OPAL Event separately, then configure OPAL Listen **before launching its server**:
 
 ~~~bash
 # Use the OPAL Event REST endpoint (default mode).
 export OPAL_EVENT_TRANSPORT=http
-export OPAL_EVENT_API_URL=http://127.0.0.1:8080
+export OPAL_EVENT_API_URL=http://127.0.0.1:42000
 # If OPAL Event uses bearer auth:
 # export OPAL_EVENT_API_TOKEN='your-token'
 
@@ -742,7 +740,7 @@ Despite its legacy name, `OPAL_EVENT_XPUB_URL` in the listener points at **OPAL 
 You can inject a synthetic event through OPAL Event's ingest route, even when the microphone isn't running:
 
 ~~~bash
-curl -s -X POST http://127.0.0.1:8080/api/v1/event/ \
+curl -s -X POST http://127.0.0.1:42000/api/v1/event/ \
   -H 'content-type: application/json' \
   -d '{"topic":"demo.intent","data":{"intent_name":"light_turn_on","room":"kitchen"}}'
 ~~~
@@ -834,13 +832,13 @@ Every registered runtime setting also accepts an `OPAL_LISTENER_<SETTING>` envir
 | Setting | Default / notes |
 | --- | --- |
 | `OPAL_LISTENER_CONFIG` | `./config/service.yaml` when present |
-| `OPAL_LISTENER_HOST` | `0.0.0.0`; restrict to `127.0.0.1` for local-only use |
-| `OPAL_LISTENER_PORT` | `8000` |
+| `OPAL_LISTENER_HOST` | `127.0.0.1`; set `0.0.0.0` to listen on all interfaces |
+| `OPAL_LISTENER_PORT` | `42001` |
 | `OPAL_LISTENER_DATA_DIR` | `var`, containing SQLite and the managed snapshot |
 | `OPAL_LISTENER_VOSK_MODEL_PATH` | Set explicitly to your extracted model |
-| `OPAL_LISTEN_API_URL` | CLI target, `http://localhost:8000` |
+| `OPAL_LISTEN_API_URL` | CLI target, `http://localhost:42001` |
 | `OPAL_EVENT_TRANSPORT` | `http` by default; alternative `zmq` |
-| `OPAL_EVENT_API_URL` | OPAL Event HTTP target, default `http://127.0.0.1:8080` |
+| `OPAL_EVENT_API_URL` | OPAL Event HTTP target, default `http://127.0.0.1:42000` |
 | `OPAL_EVENT_XPUB_URL` | ZeroMQ producer target, default `tcp://127.0.0.1:5555` |
 | `event_publication_enabled` | **false** in the seeded settings; enable deliberately |
 | `stt_mode` | `grammar` by default; `open` for freer dictation |

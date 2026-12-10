@@ -153,7 +153,7 @@ def test_policy_propagates_for_subprocesses(tmp_path, monkeypatch):
 def test_library_use_has_no_dotenv_side_effects(tmp_path, monkeypatch):
     """Building AppSettings or a baseline never touches .env or the policy."""
     monkeypatch.chdir(tmp_path)
-    assert dotenv_baseline()["OPAL_LISTENER_PORT"] == 8000
+    assert dotenv_baseline()["OPAL_LISTENER_PORT"] == 42001
     assert "OPAL_DOTENV_FILE" not in os.environ
     assert not (tmp_path / ".env").exists()
 

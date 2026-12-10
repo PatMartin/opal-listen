@@ -42,10 +42,10 @@ def test_http_event_publisher_publishes_event_successfully() -> None:
         return httpx.Response(202, json={"id": "rec-1", "status": "accepted", "published_at": "2026-10-21T00:00:00Z"})
 
     transport = httpx.MockTransport(handler)
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080", token="secret-token")
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000", token="secret-token")
     publisher.connect()
     # Inject mock client using transport
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=transport)
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=transport)
 
     sample_payload = {
         "session_id": "test-session-123",
@@ -90,9 +90,9 @@ def test_http_event_publisher_handles_server_errors_gracefully() -> None:
         return httpx.Response(500, json={"error": "internal error"})
 
     transport = httpx.MockTransport(handler)
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080")
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000")
     publisher.connect()
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=transport)
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=transport)
 
     try:
         # Should not raise any exception
@@ -107,9 +107,9 @@ def test_http_event_publisher_handles_network_failure_gracefully() -> None:
         raise httpx.ConnectError("Connection refused")
 
     transport = httpx.MockTransport(handler)
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080")
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000")
     publisher.connect()
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=transport)
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=transport)
 
     try:
         # Should not raise any exception
@@ -121,8 +121,8 @@ def test_http_event_publisher_handles_network_failure_gracefully() -> None:
 
 def _mock_publisher(handler: Callable[[httpx.Request], httpx.Response], **kwargs: Any) -> HttpEventPublisher:
     """Publisher whose HTTP client talks to a MockTransport (injected before the worker starts)."""
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080", **kwargs)
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=httpx.MockTransport(handler))
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000", **kwargs)
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=httpx.MockTransport(handler))
     return publisher
 
 
@@ -311,8 +311,8 @@ def test_delivery_accounting_counters() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(202, json={"status": "accepted"})
 
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080")
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=httpx.MockTransport(handler))
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000")
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=httpx.MockTransport(handler))
     try:
         publisher.publish("opal.listen.intent.match", {"intent_name": "x"})
         assert _wait_until(lambda: publisher.delivered == 1)
@@ -332,8 +332,8 @@ def test_delivery_accounting_on_failure() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, json={"error": "boom"})
 
-    publisher = HttpEventPublisher(base_url="http://mock-opal-event:8080")
-    publisher._client = httpx.Client(base_url="http://mock-opal-event:8080", transport=httpx.MockTransport(handler))
+    publisher = HttpEventPublisher(base_url="http://mock-opal-event:42000")
+    publisher._client = httpx.Client(base_url="http://mock-opal-event:42000", transport=httpx.MockTransport(handler))
     try:
         publisher.publish("opal.listen.intent.match", {"intent_name": "x"})
         assert _wait_until(lambda: publisher.delivery_failures == 1)

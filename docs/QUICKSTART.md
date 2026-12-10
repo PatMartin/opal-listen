@@ -101,10 +101,10 @@ the service creates/migrates SQLite and seeds an empty database from the package
 | Environment variable | Default / purpose |
 | --- | --- |
 | `OPAL_LISTENER_CONFIG` | YAML service config file; defaults to `./config/service.yaml` when present |
-| `OPAL_LISTENER_HOST` | `0.0.0.0` for the foreground executable; `service start --host` overrides it |
-| `OPAL_LISTENER_PORT` | `8000` |
+| `OPAL_LISTENER_HOST` | `127.0.0.1` for the foreground executable; `service start --host` overrides it |
+| `OPAL_LISTENER_PORT` | `42001` |
 | `OPAL_LISTENER_LOG_LEVEL` | unset (uvicorn default logging) |
-| `OPAL_LISTEN_API_URL` | CLI target, `http://localhost:8000` (**no `ER`**) |
+| `OPAL_LISTEN_API_URL` | CLI target, `http://localhost:42001` (**no `ER`**) |
 | `OPAL_LISTENER_DATA_DIR` | `var`, relative to the service working directory |
 | `OPAL_LISTENER_DATABASE_FILE` | `opal_listener.db` inside the data directory |
 | `OPAL_LISTENER_CONFIG_DIR` | The installed package's `config` directory; seeds an empty database |
@@ -120,21 +120,21 @@ disables dotenv so an old local file cannot change the examples:
 ```bash
 export OPAL_NO_DOTENV=1
 export OPAL_LISTENER_HOST=127.0.0.1
-export OPAL_LISTEN_API_URL=http://127.0.0.1:8000
+export OPAL_LISTEN_API_URL=http://127.0.0.1:42001
 ```
 
 Set these in every terminal you use. For persistent dotenv configuration instead,
 remove `OPAL_NO_DOTENV` from your environment and edit `.env`. Both executables
 also support `--env-file`; the `opal` CLI takes that option after `listen`.
 
-The examples assume a fresh local database and no existing service on port 8000.
+The examples assume a fresh local database and no existing service on port 42001.
 Do not run catalog edits or restores against a production installation. If you
 choose another port, set the CLI URL accordingly and pass the same port to
 `service start --port`.
 
-Keep this first run on loopback. The foreground executable otherwise binds all
-interfaces. Configure authentication and network protection before exposing it
-outside your machine; see the lifecycle authentication limitation under
+The foreground executable binds loopback only by default. Configure
+authentication and network protection before exposing it outside your machine;
+see the lifecycle authentication limitation under
 [Troubleshooting](#troubleshooting).
 
 ## Starting the module
@@ -387,7 +387,7 @@ to the system default and inspect the live stream's debug events:
 
 ```bash
 opal listen config setting set --name audio_device --value ""
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 ```
 
 Expect audio-level/status events and, when speech is recognized, partial/final
@@ -485,7 +485,7 @@ actions, but the explicit `test reaction --execute` operation **does execute
 commands**. Inspect configured actions before using it.
 
 For external intent delivery, OPAL Event must be running and configured using
-`OPAL_EVENT_API_URL` (default `http://127.0.0.1:8080`), optionally
+`OPAL_EVENT_API_URL` (default `http://127.0.0.1:42000`), optionally
 `OPAL_EVENT_API_TOKEN`. `OPAL_EVENT_TRANSPORT` selects `http` or `zmq`; transport
 `both` is rejected. These are startup environment settings, unlike stored
 recognition settings. The default `intent_dispatch=auto` uses the initially-off

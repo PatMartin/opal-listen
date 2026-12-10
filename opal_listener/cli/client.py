@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import typer
 
-DEFAULT_API_URL = "http://localhost:8000"
+DEFAULT_API_URL = "http://localhost:42001"
 API_URL_ENV = "OPAL_LISTEN_API_URL"
 # Bearer credential sent to servers running with OPAL_LISTENER_API_TOKEN configured.
 API_TOKEN_ENV = "OPAL_LISTENER_API_TOKEN"

@@ -12,7 +12,7 @@ services:
     image: opal-listen-svc:0.1.0
     restart: unless-stopped
     ports:
-      - "${OPAL_LISTENER_PORT:-8000}:8000"
+      - "${OPAL_LISTENER_PORT:-42001}:42001"
     environment:
       OPAL_LISTENER_DATA_DIR: /data
       OPAL_LISTENER_CONFIG_DIR: /config
@@ -28,7 +28,7 @@ services:
     group_add:
       - "${AUDIO_GID:-29}"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/info/ping"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:42001/api/v1/info/ping"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -9,7 +9,7 @@
 
 service:
   host: 127.0.0.1
-  port: 8000
+  port: 42001
   # log_level: INFO            # INFO | WARN | DEBUG | TRACE | NONE | ERROR
   data_dir: ./var            # SQLite state + managed_config_snapshot.json
   # config_dir: opal_listener/config   # YAML seed inputs, read only for a fresh database
@@ -19,6 +19,6 @@ service:
   # Mount the opal-say ASGI app in-process (empty disables):
   # say_mount_path: /say
   # opal-event integration (the bearer token itself stays in the environment):
-  # opal_event_url: http://127.0.0.1:8080
+  # opal_event_url: http://127.0.0.1:42000
   # event_transport: http    # http | zmq ('both' is rejected: no dedup)
   # xpub_url: tcp://127.0.0.1:5555

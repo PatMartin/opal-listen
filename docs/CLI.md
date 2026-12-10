@@ -100,14 +100,14 @@ opal listen [--api-url URL] [--json] [--timeout SECONDS] <group> <command> [ARGS
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--api-url URL` | `$OPAL_LISTEN_API_URL`, otherwise `http://localhost:8000` | Base URL of the REST API |
+| `--api-url URL` | `$OPAL_LISTEN_API_URL`, otherwise `http://localhost:42001` | Base URL of the REST API |
 | `--json` | off | Print raw API JSON instead of tables and messages |
 | `--timeout SECONDS` | `60` | HTTP timeout for each request |
 
 ```bash
 # Correct: global options come right after 'listen'
 opal listen --json intent list
-opal listen --api-url http://pi5.local:8000 --timeout 10 pipeline status
+opal listen --api-url http://pi5.local:42001 --timeout 10 pipeline status
 
 # Wrong: --json after the group is rejected as an unknown option (exit code 2)
 opal listen intent list --json
@@ -119,14 +119,14 @@ Set `OPAL_LISTEN_API_URL` once so you don't have to pass `--api-url` on every ca
 variable has no `ER` in it, unlike the server's `OPAL_LISTENER_*` variables.
 
 ```bash
-export OPAL_LISTEN_API_URL=http://192.168.1.50:8000
+export OPAL_LISTEN_API_URL=http://192.168.1.50:42001
 opal listen pipeline status            # talks to 192.168.1.50
 
 # One-off override for a single command
-OPAL_LISTEN_API_URL=http://pi5.local:8000 opal listen pipeline status
+OPAL_LISTEN_API_URL=http://pi5.local:42001 opal listen pipeline status
 
 # --api-url takes precedence over the environment variable
-opal listen --api-url http://localhost:8000 pipeline status
+opal listen --api-url http://localhost:42001 pipeline status
 ```
 
 ### Checking the connection
@@ -138,7 +138,7 @@ opal listen pipeline status            # server is up; shows the pipeline runtim
 If the server cannot be reached, the CLI prints a hint and exits with code `1`:
 
 ```
-Error: cannot reach the opal listener API at http://localhost:8000 (...).
+Error: cannot reach the opal listener API at http://localhost:42001 (...).
 Start it with 'python -m opal_listener' or set OPAL_LISTEN_API_URL.
 ```
 
@@ -1142,7 +1142,7 @@ they fall back to the same local pidfile/log management the server-side ops use 
 
 ```bash
 # Run the server in the background, check it, stop it
-opal listen service start --port 8000
+opal listen service start --port 42001
 opal listen service log
 opal listen service stop
 
@@ -1383,7 +1383,7 @@ opal listen config save --out ./opal-config/snapshot.json
 git -C ./opal-config init && git -C ./opal-config add . && git -C ./opal-config commit -m "opal config"
 
 # Against the target machine
-export OPAL_LISTEN_API_URL=http://new-pi.local:8000
+export OPAL_LISTEN_API_URL=http://new-pi.local:42001
 opal listen config validate --in ./opal-config/snapshot.json
 opal listen config load --in ./opal-config/snapshot.json --yes
 ```

@@ -47,7 +47,7 @@ USAGE
     python scripts/cli_rest_test.py                       # isolated server, all steps
     python scripts/cli_rest_test.py --verbose             # also print every command's output
     python scripts/cli_rest_test.py --list                # show the steps and operations, run nothing
-    python scripts/cli_rest_test.py --api-url http://pi:8000 --report result.json
+    python scripts/cli_rest_test.py --api-url http://pi:42001 --report result.json
     python scripts/cli_rest_test.py --cli opal            # use the installed `opal` entry point
     python scripts/cli_rest_test.py --vosk-model /path/to/vosk-model-small-en-us-0.15
 

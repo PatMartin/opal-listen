@@ -242,7 +242,7 @@ keeps running.
 To see raw capture levels when nothing is recognized, watch the debug stream while you speak:
 
 ```bash
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 ```
 
 `audio_level` events should move with your voice; a flat low value means the wrong device, an

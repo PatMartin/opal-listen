@@ -56,14 +56,14 @@ exists, else defaults only. The file holds a flat `service:` mapping of
 ```yaml
 service:
   host: 127.0.0.1
-  port: 8000
+  port: 42001
   log_level: INFO              # INFO | WARN | DEBUG | TRACE | NONE | ERROR
   data_dir: ./var
   # config_dir: opal_listener/config   # seed catalogs for a fresh database
   # vosk_model_path: /resources/vosk/models/vosk-model-small-en-us-0.15
   cors_origins: ["http://localhost:5173"]
   # say_mount_path: /say       # mount opal-say in-process; empty disables
-  # opal_event_url: http://127.0.0.1:8080
+  # opal_event_url: http://127.0.0.1:42000
   # event_transport: http      # http | zmq ('both' is rejected)
   # xpub_url: tcp://127.0.0.1:5555
 ```
@@ -82,8 +82,8 @@ Process config (`AppSettings`, prefix `OPAL_LISTENER_`; the CLI target is
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OPAL_LISTENER_CONFIG` | `./config/service.yaml` if present | YAML service config file |
-| `OPAL_LISTENER_HOST` | `0.0.0.0` | Bind address |
-| `OPAL_LISTENER_PORT` | `8000` | Bind port |
+| `OPAL_LISTENER_HOST` | `127.0.0.1` | Bind address |
+| `OPAL_LISTENER_PORT` | `42001` | Bind port |
 | `OPAL_LISTENER_LOG_LEVEL` | unset (uvicorn default) | Python logging level |
 | `OPAL_LISTENER_DATA_DIR` | `var` | SQLite + managed snapshot directory |
 | `OPAL_LISTENER_DATABASE_FILE` | `opal_listener.db` | Database file name |
@@ -96,10 +96,10 @@ Process config (`AppSettings`, prefix `OPAL_LISTENER_`; the CLI target is
 | `OPAL_LISTENER_SAY_MOUNT_PATH` | unset | In-process opal-say mount prefix |
 | `OPAL_LISTENER_API_TOKEN` | unset | Bearer credential; unset = auth disabled |
 | `OPAL_LISTENER_XPUB_URL` / `OPAL_EVENT_XPUB_URL` | `tcp://127.0.0.1:5555` | ZMQ event target |
-| `OPAL_LISTENER_OPAL_EVENT_URL` / `OPAL_EVENT_API_URL` | `http://127.0.0.1:8080` | opal-event REST endpoint |
+| `OPAL_LISTENER_OPAL_EVENT_URL` / `OPAL_EVENT_API_URL` | `http://127.0.0.1:42000` | opal-event REST endpoint |
 | `OPAL_LISTENER_OPAL_EVENT_TOKEN` / `OPAL_EVENT_API_TOKEN` | unset | opal-event credential |
 | `OPAL_LISTENER_EVENT_TRANSPORT` / `OPAL_EVENT_TRANSPORT` | `http` | `http` or `zmq` |
-| `OPAL_LISTENER_API_URL`→`OPAL_LISTEN_API_URL` | `http://localhost:8000` | CLI's REST base URL |
+| `OPAL_LISTENER_API_URL`→`OPAL_LISTEN_API_URL` | `http://localhost:42001` | CLI's REST base URL |
 
 **Runtime setting overlays:** every registered runtime setting also accepts
 `OPAL_LISTENER_<SETTING_NAME>` — e.g. `OPAL_LISTENER_COOLDOWN_MS`,

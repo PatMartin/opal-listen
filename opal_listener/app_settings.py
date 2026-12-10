@@ -102,8 +102,8 @@ class AppSettings(BaseSettings):
     database_file: str = "opal_listener.db"
     config_dir: Path = PACKAGE_DIR / "config"
     vosk_model_path: str = "/resources/vosk/models/vosk-model-small-en-us-0.15"
-    host: str = "0.0.0.0"
-    port: int = 8000
+    host: str = "127.0.0.1"
+    port: int = 42001
     # When set (e.g. "/say") and the opal-say package is importable, mount the
     # OPAL Say ASGI app in-process at this prefix — one process serves both APIs
     # (say lives at <prefix>/api/v1/...). Empty disables the mount; listen then
@@ -129,7 +129,7 @@ class AppSettings(BaseSettings):
     )
     # opal-event HTTP REST endpoint and credentials
     opal_event_url: str = Field(
-        default="http://127.0.0.1:8080",
+        default="http://127.0.0.1:42000",
         validation_alias=AliasChoices("opal_event_url", "OPAL_EVENT_API_URL", "OPAL_LISTENER_OPAL_EVENT_URL"),
     )
     opal_event_token: str | None = Field(

@@ -22,9 +22,9 @@ There are three ways to use it, and all three can do the same things:
 
 | Interface | Use it for | Entry point |
 |---|---|---|
-| REST API (+ SSE) | Integrations, automation, scripts | `http://<host>:8000/api/v1/...`, docs at `/docs` |
+| REST API (+ SSE) | Integrations, automation, scripts | `http://<host>:42001/api/v1/...`, docs at `/docs` |
 | CLI | Terminal use, shell scripts, CI | `opal listen <group> <command>` |
-| Web GUI | Interactive configuration, testing and tuning | `http://<host>:8000/ui/opal-listen.html` |
+| Web GUI | Interactive configuration, testing and tuning | `http://<host>:42001/ui/opal-listen.html` |
 
 ---
 
@@ -139,14 +139,14 @@ defaults. See [CONFIGURATION.md](CONFIGURATION.md) for the full reference.
 | `OPAL_LISTENER_DATA_DIR` | `var` | Directory for the SQLite database and the managed snapshot |
 | `OPAL_LISTENER_DATABASE_FILE` | `opal_listener.db` | Database file name inside the data dir |
 | `OPAL_LISTENER_CONFIG_DIR` | `opal_listener/config` | YAML used to seed an empty database |
-| `OPAL_LISTENER_HOST` | `0.0.0.0` | Bind address. Use `127.0.0.1` for local-only access. |
-| `OPAL_LISTENER_PORT` | `8000` | API port |
+| `OPAL_LISTENER_HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` to expose on all interfaces. |
+| `OPAL_LISTENER_PORT` | `42001` | API port |
 | `OPAL_LISTENER_CORS_ORIGINS` | `["*"]` | Browser origins allowed to call the API (JSON list) |
 | `OPAL_LISTENER_API_TOKEN` | _None_ | Bearer token required on all API routes when set (see [Authentication](#authentication)). Never appears in settings or exports. |
 | `OPAL_LISTENER_MAX_UPLOAD_BYTES` | `10485760` (10 MiB) | Maximum WAV upload size |
 | `OPAL_LISTENER_SEED_ON_EMPTY` | `true` | Seed an empty database from the config dir on startup |
-| `OPAL_LISTEN_API_URL` | `http://localhost:8000` | API URL used by the **CLI** (no `ER`) |
-| `OPAL_EVENT_API_URL` | `http://127.0.0.1:8080` | opal-event REST API URL for publishing matched intent events |
+| `OPAL_LISTEN_API_URL` | `http://localhost:42001` | API URL used by the **CLI** (no `ER`) |
+| `OPAL_EVENT_API_URL` | `http://127.0.0.1:42000` | opal-event REST API URL for publishing matched intent events |
 | `OPAL_EVENT_API_TOKEN` | _None_ | Optional Bearer token for authenticating to opal-event REST API |
 | `OPAL_EVENT_TRANSPORT` | `http` | Event transport: `http` (default for opal-event REST at `POST /api/v1/event/`) or `zmq`. `both` is rejected at startup — the same event would be delivered twice |
 | `OPAL_EVENT_XPUB_URL` | `tcp://127.0.0.1:5555` | ZeroMQ broker endpoint the server publishes `opal.listen.intent.match` to (when transport is `zmq`; no `OPAL_LISTENER_` prefix) |
@@ -156,8 +156,8 @@ Example `.env` file:
 ```dotenv
 OPAL_LISTENER_VOSK_MODEL_PATH=/home/pi/models/vosk-model-small-en-us-0.15
 OPAL_LISTENER_DATA_DIR=/home/pi/opal-data
-OPAL_LISTENER_HOST=0.0.0.0
-OPAL_LISTENER_PORT=8000
+OPAL_LISTENER_HOST=127.0.0.1
+OPAL_LISTENER_PORT=42001
 OPAL_LISTENER_CORS_ORIGINS=["http://192.168.1.20:3000"]
 ```
 
@@ -181,11 +181,11 @@ Useful URLs:
 
 | URL | What |
 |---|---|
-| `http://localhost:8000/` | Service info |
-| `http://localhost:8000/docs` | Swagger UI (interactive API docs) |
-| `http://localhost:8000/redoc` | ReDoc |
-| `http://localhost:8000/openapi.json` | OpenAPI schema |
-| `http://localhost:8000/ui/opal-listen.html` | Web GUI |
+| `http://localhost:42001/` | Service info |
+| `http://localhost:42001/docs` | Swagger UI (interactive API docs) |
+| `http://localhost:42001/redoc` | ReDoc |
+| `http://localhost:42001/openapi.json` | OpenAPI schema |
+| `http://localhost:42001/ui/opal-listen.html` | Web GUI |
 
 ### 2.6 Verify the installation
 
@@ -202,24 +202,25 @@ audio tests fail.
 
 ### 2.7 Access from other machines
 
-The server listens on all interfaces by default. Find the Pi's address, then connect from another machine:
+The server listens on loopback only by default; set `OPAL_LISTENER_HOST=0.0.0.0` first to make it reachable. Find the Pi's address, then connect from another machine:
 
 ```bash
 hostname -I                                      # on the Pi
-export OPAL_LISTEN_API_URL=http://192.168.1.50:8000   # on your laptop
+export OPAL_LISTEN_API_URL=http://192.168.1.50:42001   # on your laptop
 opal listen pipeline status
-# browser: http://192.168.1.50:8000/ui/opal-listen.html
+# browser: http://192.168.1.50:42001/ui/opal-listen.html
 ```
 
 If a firewall is active, open the port for your subnet only:
 
 ```bash
-sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 42001 proto tcp
 ```
 
-> **Security:** the API has no authentication. Keep it on a trusted network, or set
-> `OPAL_LISTENER_HOST=127.0.0.1` to restrict it to the local machine. Narrow
-> `OPAL_LISTENER_CORS_ORIGINS` if browsers on other origins should not call it.
+> **Security:** the API has no authentication. The default `127.0.0.1` bind keeps
+> it on the local machine; only set `OPAL_LISTENER_HOST=0.0.0.0` on a trusted
+> network. Narrow `OPAL_LISTENER_CORS_ORIGINS` if browsers on other origins
+> should not call it.
 
 ### 2.8 Run as a systemd service (example)
 
@@ -264,7 +265,7 @@ opal listen pipeline status
 |---|---|---|
 | `VOSK_MODELS_DIR` | `/nabu/ears/vosk/models` | Host directory with models, mounted read-only at `/models` |
 | `VOSK_MODEL_NAME` | `vosk-model-small-en-us-0.15` | Model subdirectory to use |
-| `OPAL_LISTENER_PORT` | `8000` | Host port |
+| `OPAL_LISTENER_PORT` | `42001` | Host port |
 | `AUDIO_GID` | `29` | Host `audio` group id (check with `getent group audio`) |
 | `OPAL_LISTENER_EXTRAS` | empty | Set to `whisper` to build with faster-whisper |
 
@@ -803,7 +804,7 @@ A malformed file logs a warning and yields an empty reaction set — it never st
 
 ### 5.1 Conventions
 
-- **Base URL:** `http://<host>:8000`. All resources are under `/api/v1`.
+- **Base URL:** `http://<host>:42001`. All resources are under `/api/v1`.
 - **Trailing slashes:** collection endpoints end with `/` (for example `/api/v1/intent/`). Calling them
   without the slash triggers a redirect.
 - **IDs:** resources are addressed by opaque string id in the API. (The CLI also accepts names.)
@@ -823,7 +824,7 @@ A malformed file logs a warning and yields an empty reaction set — it never st
 The examples below use:
 
 ```bash
-API=http://localhost:8000
+API=http://localhost:42001
 ```
 
 #### Authentication
@@ -1804,7 +1805,7 @@ curl -N "$API/api/v1/recognition/stream?debug=true"
 
 ```html
 <script>
-const es = new EventSource("http://192.168.1.50:8000/api/v1/recognition/stream");
+const es = new EventSource("http://192.168.1.50:42001/api/v1/recognition/stream");
 es.addEventListener("result", (e) => {
   const r = JSON.parse(e.data);
   if (r.matched && !r.deduplicated) {
@@ -1860,7 +1861,7 @@ opal listen [--api-url URL] [--json] [--timeout SECONDS] <group> <command> [args
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--api-url` | `$OPAL_LISTEN_API_URL` or `http://localhost:8000` | Server to talk to |
+| `--api-url` | `$OPAL_LISTEN_API_URL` or `http://localhost:42001` | Server to talk to |
 | `--json` | off | Print raw API JSON instead of tables. Must come **before** the group. |
 | `--timeout` | `60` | HTTP timeout in seconds |
 
@@ -1882,8 +1883,8 @@ Exit codes:
 
 ```bash
 opal listen --json intent list | jq '.[].name'
-opal listen --api-url http://pi5.local:8000 pipeline status
-OPAL_LISTEN_API_URL=http://pi5.local:8000 opal listen pipeline status
+opal listen --api-url http://pi5.local:42001 pipeline status
+OPAL_LISTEN_API_URL=http://pi5.local:42001 opal listen pipeline status
 ```
 
 ### 7.2 ``wakeword`
@@ -2075,7 +2076,7 @@ opal listen test listen                   # starts the pipeline if needed and st
 opal listen test listen -n 3              # stop after 3 results
 opal listen test listen --duration 30     # stop after 30 s
 opal listen test listen --no-start        # only watch an already-running pipeline
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"  # levels, partials, wakeword/VAD events
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"  # levels, partials, wakeword/VAD events
 ```
 
 Example `test listen` output:
@@ -2176,23 +2177,23 @@ opal listen service log           # last 10 lines (--lines N for more)
 opal listen service stop
 
 opal listen pipeline status            # GET /api/v1/recognition/status
-curl -s http://localhost:8000/openapi.json >/dev/null && echo up   # liveness probe
+curl -s http://localhost:42001/openapi.json >/dev/null && echo up   # liveness probe
 ```
 
 ---
 
 ## 8. Web GUI guide
 
-Open it with `opal listen gui` (or browse to `http://localhost:8000/ui/opal-listen.html`).
+Open it with `opal listen gui` (or browse to `http://localhost:42001/ui/opal-listen.html`).
 
-Open `http://<host>:8000/ui/opal-listen.html`. The GUI is a single HTML file served by the API and needs
+Open `http://<host>:42001/ui/opal-listen.html`. The GUI is a single HTML file served by the API and needs
 no build step. Every action calls exactly one REST operation, which is shown on each card as
 `METHOD /path · opal listen <command>`. This makes the GUI a good way to learn the API and the CLI.
 
 ### 8.1 Layout
 
 - **Header:** shows the pipeline state badge, the active profile, and the **API** field. To manage
-  another server, type its base URL (for example `http://192.168.1.50:8000`) and click **Connect**. The
+  another server, type its base URL (for example `http://192.168.1.50:42001`) and click **Connect**. The
   URL is saved in the browser's local storage.
 - **Navigation (left):** pages grouped as *Overview*, *Configure*, *Test & tune* and *Admin*.
 - **Toasts** (bottom) show success messages and API errors, including validation details.
@@ -2294,7 +2295,7 @@ opal listen test text "set the office lights to 40 percent"
 ### 9.3 Tune for a noisy room
 
 ```bash
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"  # note the idle level (noise) and the speech level
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"  # note the idle level (noise) and the speech level
 opal listen profile activate noisy_room         # built-in: wakeword 0.9, intent 0.8, stricter VAD
 opal listen test listen -n 5
 
@@ -2351,8 +2352,8 @@ opal listen config validate --in ~/opal-config/snapshot.json
 opal listen config load --in ~/opal-config/snapshot.json --yes
 
 # move to a new Pi
-opal listen --api-url http://old-pi:8000 config save --out /tmp/cfg.json
-opal listen --api-url http://new-pi:8000 config load --in /tmp/cfg.json --yes
+opal listen --api-url http://old-pi:42001 config save --out /tmp/cfg.json
+opal listen --api-url http://new-pi:42001 config load --in /tmp/cfg.json --yes
 ```
 
 Undo a bad load:
@@ -2412,7 +2413,7 @@ Open mode is more flexible but less accurate than grammar mode on small models.
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-export OPAL_LISTEN_API_URL=http://localhost:8000
+export OPAL_LISTEN_API_URL=http://localhost:42001
 opal listen config validate --in ./config/snapshot.json
 opal listen config load --in ./config/snapshot.json --yes
 opal listen test text "computer turn on the kitchen light" --expect-intent light_turn_on --no-save
@@ -2434,7 +2435,7 @@ import json
 
 import httpx
 
-API = "http://localhost:8000"
+API = "http://localhost:42001"
 
 
 def handle(result: dict) -> None:
@@ -2472,7 +2473,7 @@ restarts).
 import httpx
 
 r = httpx.post(
-    "http://localhost:8000/api/v1/recognition/test_text",
+    "http://localhost:42001/api/v1/recognition/test_text",
     params={"save_log": False},
     json={"text": "set a timer for twenty minutes"},
 ).json()
@@ -2486,7 +2487,7 @@ import httpx
 
 with open("command.wav", "rb") as fh:
     r = httpx.post(
-        "http://pi5.local:8000/api/v1/recognition/test_audio",
+        "http://pi5.local:42001/api/v1/recognition/test_audio",
         params={"require_wakeword": True},
         files={"file": ("command.wav", fh, "audio/wav")},
         timeout=60,
@@ -2499,7 +2500,7 @@ print(r["matched"], r["intent_name"], r["slot_values"], r["no_match_reason"])
 ```js
 // node >= 18: npm i eventsource
 import { EventSource } from "eventsource";
-const es = new EventSource("http://localhost:8000/api/v1/recognition/stream");
+const es = new EventSource("http://localhost:42001/api/v1/recognition/stream");
 es.addEventListener("result", (e) => {
   const r = JSON.parse(e.data);
   if (r.matched && !r.deduplicated) console.log(r.intent_name, r.slot_values);
@@ -2509,7 +2510,7 @@ es.addEventListener("result", (e) => {
 ### 10.5 Shell: one-liner watcher
 
 ```bash
-curl -sN http://localhost:8000/api/v1/recognition/stream \
+curl -sN http://localhost:42001/api/v1/recognition/stream \
   | sed -n 's/^data: //p' \
   | jq -c 'select(.intent_name? and .matched) | {intent_name, slot_values}'
 ```
@@ -2562,7 +2563,7 @@ pytest -m "not slow and not vosk"    # fast loop without the model
 pytest opal_listener/tests/test_api.py -k intents
 python scripts/cli_rest_test.py      # every REST operation through the real CLI (PASS/FAIL per step)
 ./test-cli.sh                        # same idea in bash, against an isolated temporary server
-./test-cli.sh http://pi5.local:8000  # against a running server (its state is backed up and restored)
+./test-cli.sh http://pi5.local:42001  # against a running server (its state is backed up and restored)
 python -m opal_listener.tests.audio.generate_fixtures   # regenerate WAV fixtures (needs espeak + sox)
 ```
 
