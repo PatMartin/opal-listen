@@ -33,7 +33,12 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper = ["faster-whisper>=1.0"]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.4"]
+dev = [
+    "playwright>=1.65.3",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.4",
+]
 
 [project.scripts]
 opal = "opal_listener.cli.main:run"
@@ -66,6 +71,7 @@ testpaths = ["opal_listener/tests", "tests"]
 markers = [
     "vosk: requires the Vosk model on disk (skipped when unavailable)",
     "slow: slower audio pipeline tests",
+    "gui: browser-driven SPA tests (skipped without playwright + browsers)",
 ]
 addopts = "-ra"
 

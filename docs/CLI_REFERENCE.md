@@ -19,14 +19,14 @@ Global options must appear immediately after `listen`:
 
 | Option | Default | Purpose |
 |---|---|---|
-| `--api-url URL` | `OPAL_LISTEN_API_URL`, or `http://localhost:8000` | REST API base URL |
+| `--api-url URL` | `OPAL_LISTEN_API_URL`, or `http://localhost:42001` | REST API base URL |
 | `--json` | off | Print JSON instead of human-readable tables |
 | `--timeout SECONDS` | `60` | HTTP request timeout |
 | `--env-file FILE` | `./.env` | Load a different dotenv file |
 | `--no-env-file` | off | Disable dotenv loading |
 
 ```bash
-opal listen --api-url http://127.0.0.1:8000 --json pipeline status
+opal listen --api-url http://127.0.0.1:42001 --json pipeline status
 opal listen --timeout 10 wakeword list
 ```
 
@@ -296,7 +296,7 @@ opal listen pipeline start
 opal listen pipeline status
 opal listen pipeline stop
 
-opal listen service start --port 8000 --log-level INFO
+opal listen service start --port 42001 --log-level INFO
 opal listen service log --lines 50
 opal listen service stop
 

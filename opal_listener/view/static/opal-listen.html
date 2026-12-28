@@ -5,7 +5,7 @@
   Mirrors the REST resources and the `opal listen` CLI groups 1:1: every view shows the REST operations
   it calls and the equivalent CLI command. No build step and no external dependencies (works offline).
 
-  Serve it from the API (same origin, no CORS setup):  http://<host>:8000/ui/opal-listen.html
+  Serve it from the API (same origin, no CORS setup):  http://<host>:42001/ui/opal-listen.html
   Opened from disk it talks to the API base URL entered in the header (that origin must be allowed in
   OPAL_LISTENER_CORS_ORIGINS).
 -->
@@ -186,7 +186,7 @@ const STREAM_EVENTS = ["status", "wakeword_candidate", "wakeword_confirmed", "wa
   "speech_end", "result", "audio_level", "partial"];
 
 const S = {
-  base: localStorage.getItem("opal_api") || (location.protocol.startsWith("http") ? location.origin : "http://localhost:8000"),
+  base: localStorage.getItem("opal_api") || (location.protocol.startsWith("http") ? location.origin : "http://localhost:42001"),
   token: localStorage.getItem("opal_token") || "",
   timers: [], es: null, startedHere: false, lastResult: null,
   failed: { limit: 25, reviewed: "" },
@@ -560,7 +560,7 @@ VIEWS.test = async () => {
       <p class="hint">16-bit PCM WAV, mono or stereo, any rate (resampled to 16 kHz).</p>`)}
     </div>
     <div id="testResult"></div>
-    ${card("Live listen", ["stream_recognition", "start_pipeline", "stop_pipeline"], `<div class="row">
+    ${card("Live listen", ["stream_recognition", "start_recognition", "stop_recognition"], `<div class="row">
       ${btn("Listen", "listenStart", { debug: 0 })} ${btn("Listen (debug)", "listenStart", { debug: 1 })} ${btn("Stop", "listenStop", {}, "danger")}
       <label><input type="checkbox" id="autoStart" checked> start the pipeline if it is not running (and stop it afterwards)</label></div>
       <div class="row" style="margin-top:10px"><span id="liveState" class="badge">idle</span><div class="meter"><div id="meterBar"></div></div><span id="meterText" class="op">– dBFS</span></div>
@@ -786,6 +786,49 @@ function loadHtml(r) {
 }
 
 const FORM = {
+  setBase: v => { S.base = v.base.replace(/\/+$/, ""); S.token = v.token || ""; localStorage.setItem("opal_api", S.base); localStorage.setItem("opal_token", S.token); render(); refreshHeader(); },
+
+  wwAdd: async v => { const w = await apiWithEtag("POST", "/api/v1/wakeword/", { body: v }); toast(`wakeword '${w.name}' added`); render(); },
+
+  intentAdd: async v => {
+    const phrases = v.phrases.split("\n").map(s => s.trim()).filter(Boolean);
+    const i = await apiWithEtag("POST", "/api/v1/intent/", { body: { name: v.name.trim(), description: v.description || null, enabled: v.enabled, confidence_threshold: v.confidence_threshold ?? 0.7, phrases } });
+    toast(`intent '${i.name}' added`); location.hash = `#/intents/${i.id}`;
+  },
+  intentUpdate: async (v, f) => {
+    await apiWithEtag("PATCH", `/api/v1/intent/${f.dataset.id}`, { body: { name: v.name, description: v.description, enabled: v.enabled, confidence_threshold: v.confidence_threshold } });
+    toast("intent saved"); render();
+  },
+  phraseAdd: async (v, f) => { await apiWithEtag("POST", `/api/v1/intent/${f.dataset.id}/phrase`, { body: { phrase: v.phrase } }); toast("phrase added"); render(); },
+  quickTest: async v => {
+    const r = await api("POST", "/api/v1/recognition/test_text", { body: { text: v.text }, query: { save_log: false } });
+    $("#quickResult").innerHTML = `<p><span class="badge ${r.matched ? "ok" : "warn"}">${esc(r.intent_name)}</span> ${cell(r.intent_confidence)} ${cell(r.slot_values)} <span class="muted">${esc(r.no_match_reason || "")}</span></p>`;
+  },
+
+  slotAdd: async v => {
+    const slot = await apiWithEtag("POST", "/api/v1/slot/", { body: { name: v.name.trim(), slot_type: v.slot_type, description: v.description || null } });
+    for (const line of v.values.split("\n").map(s => s.trim()).filter(Boolean)) {
+      const [value, aliases = ""] = line.split(":");
+      const created = await apiWithEtag("POST", `/api/v1/slot/${slot.id}/value`, { body: { value: value.trim() } });
+      for (const alias of aliases.split(",").map(s => s.trim()).filter(Boolean)) {
+        await apiWithEtag("POST", `/api/v1/slot/${slot.id}/value/${created.id}/alias`, { body: { alias } });
+      }
+    }
+    toast(`slot '${slot.name}' added`); location.hash = `#/slots/${slot.id}`;
+  },
+  slotUpdate: async (v, f) => { await apiWithEtag("PATCH", `/api/v1/slot/${f.dataset.id}`, { body: v }); toast("slot saved"); render(); },
+  valueAdd: async (v, f) => {
+    const id = f.dataset.id;
+    const created = await apiWithEtag("POST", `/api/v1/slot/${id}/value`, { body: { value: v.value.trim() } });
+    for (const alias of v.aliases.split(",").map(s => s.trim()).filter(Boolean)) {
+      await apiWithEtag("POST", `/api/v1/slot/${id}/value/${created.id}/alias`, { body: { alias } });
+    }
+    toast("value added"); render();
+  },
+  aliasAdd: async (v, f) => { await apiWithEtag("POST", `/api/v1/slot/${f.dataset.slot}/value/${f.dataset.value}/alias`, { body: { alias: v.alias } }); toast("alias added"); render(); },
+
+  profileSave: async (v, f) => {
+    const thresholds = {};
     for (const k of ["wakeword", "intent", "stt"]) if (v[`th_${k}`] !== null) thresholds[k] = v[`th_${k}`];
     const models = {};
     if (v.mp_vosk_model.trim()) models.vosk_model = v.mp_vosk_model.trim();

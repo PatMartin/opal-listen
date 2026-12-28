@@ -20,10 +20,10 @@ RUN pip install ".${EXTRAS:+[$EXTRAS]}" && mkdir -p /data && chown opal:opal /da
 ENV OPAL_LISTENER_DATA_DIR=/data \
     OPAL_LISTENER_VOSK_MODEL_PATH=/models/vosk-model-small-en-us-0.15 \
     OPAL_LISTENER_HOST=0.0.0.0 \
-    OPAL_LISTENER_PORT=8000
+    OPAL_LISTENER_PORT=42001
 
 USER opal
-EXPOSE 8000
+EXPOSE 42001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://localhost:8000/openapi.json || exit 1
+    CMD curl -fsS http://localhost:42001/openapi.json || exit 1
 CMD ["opal-listen-svc"]

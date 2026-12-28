@@ -226,7 +226,7 @@ def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: 
             cli("config", "setting", "set", "--name", "filler_words", "--value", "uh,um,er,please").exit_code == 0
         )
         settings_map = cli.json("config", "setting", "list")
-        assert settings_map["cooldown_ms"] == "800" and settings_map["dedup_window_ms"] == "4000"
+        assert settings_map["cooldown_ms"] == 800 and settings_map["dedup_window_ms"] == 4000
 
         # --- Recipe 11: Snapshot the catalog before surgery — and roll back ---
         before_surgery = tmp_path / "before-surgery.json"

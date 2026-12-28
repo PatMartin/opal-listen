@@ -36,7 +36,7 @@ _GLOBAL_FLAGS = frozenset({"--json", "--no-env-file", "--help"})
 _GLOBAL_VALUE_OPTS = frozenset({"--api-url", "--timeout", "--env-file"})
 _METHOD_ROUTE_RE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\s+`?(/api/v1/[^\s`)*,]+)")
 _BARE_ROUTE_RE = re.compile(r"(/api/v1/[^\s`)*,\]\"'<>]+)")
-_FOREIGN_RE = re.compile(r":(?!8000\b)\d{4,5}\b|\bopal-(event|say|see|think|brain|cam|device)\b", re.I)
+_FOREIGN_RE = re.compile(r":(?!42001\b)\d{4,5}\b|\bopal-(event|say|see|think|brain|cam|device)\b", re.I)
 _HISTORICAL_RE = re.compile(r"\b(retired|removed|replaces|no longer)\b", re.I)
 
 
@@ -181,7 +181,7 @@ def test_doc_validator_sanity():
     assert ("info",) not in _GROUPS
     assert ("recognition",) not in _GROUPS
     assert not _cli_hits_in_line("opal listen --json service perf summary")
-    assert not _cli_hits_in_line("opal listen --api-url http://localhost:8000 --timeout 10 pipeline status")
+    assert not _cli_hits_in_line("opal listen --api-url http://localhost:42001 --timeout 10 pipeline status")
     assert _cli_hits_in_line("opal listen --json perf summary") == ["perf summary"]
     assert _cli_hits_in_line("opal listen --bogus intent list") == ["--bogus"]
     assert _route_in_spec("/api/v1/recognition/status")

@@ -1,12 +1,23 @@
-"""Known settings (stored as strings in the settings table), their types, defaults and YAML group."""
+"""Known settings (stored as strings in the settings table), their types, defaults and YAML group.
+
+Two resolvers describe the stored-vs-effective split required by the OPAL kernel:
+
+- `configured_settings` — persistent desired values: stored overrides over registered
+  defaults. This is what exports, snapshots and `configured_value` report; deployment
+  overlays are never persisted.
+- `effective_settings` — the values the runtime actually uses: valid
+  `OPAL_LISTENER_<SETTING>` environment (or .env) overlays over configured values.
+"""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from opal_listener.app_settings import AppSettings, get_app_settings
+from opal_listener.dotenv import DOTENV_VALUES
 
 Scalar = str | int | float | bool
 
@@ -168,9 +179,48 @@ def to_storage(value: Scalar) -> str:
     return str(value)
 
 
-def effective_settings(stored: Mapping[str, str]) -> dict[str, Scalar]:
-    """Defaults overlaid with valid stored values (invalid stored values fall back to defaults)."""
-    result: dict[str, Scalar] = {k: d.default_value() for k, d in SETTINGS.items()}
+def setting_env_name(key: str) -> str:
+    """The overlay variable for a registered setting: OPAL_LISTENER_<KEY>."""
+    return f"OPAL_LISTENER_{key.upper()}"
+
+
+@dataclass(frozen=True)
+class SettingOverlay:
+    """An environment/dotenv overlay for one registered setting."""
+
+    env_name: str
+    source: str  # "environment" or "dotenv"
+    raw: str
+    value: Scalar | None  # None when the overlay value is invalid
+    error: str | None
+
+
+def setting_overlay(key: str) -> SettingOverlay | None:
+    """The OPAL_LISTENER_<KEY> overlay for `key`, or None when the variable is unset."""
+    name = setting_env_name(key)
+    if name not in os.environ:
+        return None
+    raw = os.environ[name]
+    source = "dotenv" if DOTENV_VALUES.get(name) == raw else "environment"
+    try:
+        return SettingOverlay(name, source, raw, parse_setting(key, raw), None)
+    except SettingValueError as exc:
+        return SettingOverlay(name, source, raw, None, str(exc))
+
+
+def overlay_problems() -> list[str]:
+    """Invalid overlay diagnostics (surfaced as validation warnings, never silently applied)."""
+    problems: list[str] = []
+    for key in SETTINGS:
+        overlay = setting_overlay(key)
+        if overlay is not None and overlay.error is not None:
+            problems.append(f"{overlay.env_name}: {overlay.error} — overlay ignored")
+    return problems
+
+
+def configured_settings(stored: Mapping[str, str], app_settings: AppSettings | None = None) -> dict[str, Scalar]:
+    """Persistent desired values: registry defaults overlaid with valid stored values."""
+    result: dict[str, Scalar] = {k: d.default_value(app_settings) for k, d in SETTINGS.items()}
     for key, raw in stored.items():
         if key in SETTINGS:
             try:
@@ -178,6 +228,29 @@ def effective_settings(stored: Mapping[str, str]) -> dict[str, Scalar]:
             except SettingValueError:
                 continue
     return result
+
+
+def effective_settings(stored: Mapping[str, str], app_settings: AppSettings | None = None) -> dict[str, Scalar]:
+    """The values the runtime uses: valid environment/dotenv overlays over configured values."""
+    result = configured_settings(stored, app_settings)
+    for key in result:
+        overlay = setting_overlay(key)
+        if overlay is not None and overlay.value is not None:
+            result[key] = overlay.value
+    return result
+
+
+def effective_value(key: str, stored: str | None, app_settings: AppSettings | None = None) -> Scalar:
+    """Effective value for one setting: valid overlay, else valid stored value, else default."""
+    overlay = setting_overlay(key)
+    if overlay is not None and overlay.value is not None:
+        return overlay.value
+    if stored is not None:
+        try:
+            return parse_setting(key, stored)
+        except SettingValueError:
+            pass
+    return SETTINGS[key].default_value(app_settings)
 
 
 def keys_in_group(group: str) -> list[str]:

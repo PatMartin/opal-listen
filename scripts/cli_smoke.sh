@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # opal-listen CLI smoke test — exercises the command surface end to end.
-# Prereq: the service is running (`opal-listen-svc`, default http://127.0.0.1:8000).
+# Prereq: the service is running (`opal-listen-svc`, default http://127.0.0.1:42001).
 # Override the target with OPAL_LISTEN_API_URL if needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."

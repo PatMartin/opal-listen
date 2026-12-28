@@ -44,7 +44,7 @@ class HttpEventPublisher:
 
     def __init__(
         self,
-        base_url: str = "http://127.0.0.1:8080",
+        base_url: str = "http://127.0.0.1:42000",
         token: str | None = None,
         queue_capacity: int = DEFAULT_QUEUE_CAPACITY,
         timeout: float = DEFAULT_HTTP_TIMEOUT,

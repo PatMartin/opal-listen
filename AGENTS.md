@@ -1,5 +1,21 @@
 # Working notes for agents
 
+## Configuration architecture
+
+Two layers — see `docs/CONFIGURATION.md` for the full reference:
+
+- **Process config** (`app_settings.py` `AppSettings`, prefix `OPAL_LISTENER_`):
+  precedence is CLI args → env → `.env` (`override=False`) → `$OPAL_LISTENER_CONFIG` /
+  `./config/service.yaml` → field defaults. Secrets (`api_token`, `opal_event_token`)
+  are env-only and rejected from the YAML file.
+- **Domain config** lives in SQLite (live store), seeded from `opal_listener/config/*.yaml`
+  on an empty DB; `OpalConfigSnapshot` envelopes save/load it. Every runtime setting also
+  accepts an `OPAL_LISTENER_<SETTING>` env overlay that masks but never persists.
+- `GET /api/v1/config/setting/` returns **native JSON values** (not storage strings);
+  `SettingRead` carries provenance (`source`, `configured_value`, `warnings`).
+- `effective_settings(app_settings)` / `configured_settings` — thread `app_settings`
+  through callers; `default_value()` without it falls back to ambient settings (avoid).
+
 ## Test suite
 
 ```bash

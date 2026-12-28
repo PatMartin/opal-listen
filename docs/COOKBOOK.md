@@ -8,10 +8,10 @@ paste straight into your shell. Multi-step recipes paste as a single unit.
 
 **Conventions used below**
 
-- `opal listen ...` talks to the listener REST API (default `http://localhost:8000`;
+- `opal listen ...` talks to the listener REST API (default `http://localhost:42001`;
   override with `opal listen --api-url URL ...` or `OPAL_LISTEN_API_URL`).
-- Ports used in Part 2: listen `:8000`, talk `:8001`, look `:8002`
-  (`OPAL_LOOK_PORT=8002`), event `:8080`, think `:8082` (`OPAL_THINK_PORT=8082`).
+- Ports used in Part 2: listen `:42001`, talk `:8001`, look `:8002`
+  (`OPAL_LOOK_PORT=8002`), event `:42000`, think `:8082` (`OPAL_THINK_PORT=8082`).
 - IDs shown (fu `7`, rule `say_result`, snapshot paths) are examples — substitute
   what your service prints.
 - Most mutations auto-fetch the resource ETag and send `If-Match` for you; if the
@@ -101,7 +101,7 @@ the final result. The fastest way to answer "did it even hear me?". The CLI's
 `test listen` prints results only; the debug stream is a raw curl away:
 
 ```bash
-curl -N "http://localhost:8000/api/v1/recognition/stream?debug=true"
+curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 ```
 
 ### 7. Run a local script when a phrase matches — no event bus
@@ -155,7 +155,7 @@ reports the recognition runtime state (including the last error) for a deeper ch
 non-zero when the API is unreachable.
 
 ```bash
-curl -sf http://localhost:8000/openapi.json >/dev/null && echo up
+curl -sf http://localhost:42001/openapi.json >/dev/null && echo up
 opal listen pipeline status
 opal listen config validate
 ```
@@ -381,7 +381,7 @@ ingest route and watch the rule fire, no wakeword required. Then audit the
 action run.
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/event/ \
+curl -s -X POST http://localhost:42000/api/v1/event/ \
   -H 'content-type: application/json' \
   -d '{"topic":"opal.listen.intent.match","data":{"intent_name":"light_turn_on","slot_values":{"room_name":"kitchen"},"source":"cli-test"}}'
 opal event executions list

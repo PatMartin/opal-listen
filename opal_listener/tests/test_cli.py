@@ -159,10 +159,10 @@ def test_profiles_and_settings_commands(cli: CliHarness) -> None:
     assert "cancel" in listed_table
 
     assert cli("config", "setting", "set", "--name", "cooldown_ms", "--value", "900").exit_code == 0
-    assert cli.json("config", "setting", "list")["cooldown_ms"] == "900"
+    assert cli.json("config", "setting", "list")["cooldown_ms"] == 900
     assert cli("config", "setting", "set", "--name", "cooldown_ms", "--value", "abc").exit_code == 1
     assert cli("config", "setting", "set", "--name", "cooldown_ms", "--value", "1500").exit_code == 0
-    assert cli.json("config", "setting", "list")["cooldown_ms"] == "1500"
+    assert cli.json("config", "setting", "list")["cooldown_ms"] == 1500
 
 
 def test_test_text_command(cli: CliHarness) -> None:

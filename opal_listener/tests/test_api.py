@@ -67,9 +67,9 @@ def test_seeded_configuration(client: TestClient) -> None:
     assert {i["name"] for i in client.get("/api/v1/intent/").json()} >= {"light_turn_on", "get_time"}
     assert _by_name(client, "/api/v1/profile/", "default")["is_active"] is True
     settings = client.get("/api/v1/config/setting/").json()
-    assert settings["cooldown_ms"] == "1500"
+    assert settings["cooldown_ms"] == 1500  # native JSON values, never stringified
     # a fresh database starts with external event publication disabled
-    assert settings["event_publication_enabled"] == "false"
+    assert settings["event_publication_enabled"] is False
 
 
 def test_wakeword_crud(client: TestClient) -> None:
@@ -392,7 +392,7 @@ def test_setting_put_validation(client: TestClient) -> None:
     )
     assert bad.status_code == 422
     settings = client.get("/api/v1/config/setting/").json()
-    assert settings["event_publication_enabled"] == "false" and settings["cooldown_ms"] == "2500"
+    assert settings["event_publication_enabled"] is False and settings["cooldown_ms"] == 2500
     etag = _etag(client, "/api/v1/config/setting/")
     restored = client.put(
         "/api/v1/config/setting/cooldown_ms", json={"value": "1500"}, headers={"If-Match": etag}
@@ -432,7 +432,7 @@ def test_settings_key_endpoints(client: TestClient) -> None:
     assert updated.status_code == 200
     body = updated.json()
     assert body["value"] == 4200 and body["is_default"] is False
-    assert client.get("/api/v1/config/setting/").json()["cooldown_ms"] == "4200"
+    assert client.get("/api/v1/config/setting/").json()["cooldown_ms"] == 4200
 
     etag = _etag(client, "/api/v1/config/setting/")
     assert (

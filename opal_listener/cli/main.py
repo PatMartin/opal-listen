@@ -131,7 +131,7 @@ def listen_gui(
         api.get("/api/v1/recognition/status")
     except Exception:
         parsed = urllib.parse.urlparse(api.base_url)
-        launch_server(parsed.hostname or "127.0.0.1", parsed.port or 8000, None)
+        launch_server(parsed.hostname or "127.0.0.1", parsed.port or 42001, None)
         for _ in range(100):  # ~10s for the server to come up
             try:
                 api.get("/api/v1/recognition/status")

@@ -27,7 +27,7 @@ from opal_listener.models.tables import Setting
 from opal_listener.service.concurrency import require_matching_etag
 from opal_listener.service.errors import InvalidRequestError
 from opal_listener.service.listener_service import ListenerService
-from opal_listener.service.settings_registry import SETTINGS
+from opal_listener.service.settings_registry import SETTINGS, effective_value, overlay_problems, to_storage
 from opal_listener.service.snapshots import (
     apply_snapshot,
     build_snapshot,
@@ -64,8 +64,8 @@ def opal_config_save(
     """
     destination = request.destination if request else "managed"
     with svc.db.session() as session:
-        snapshot = build_snapshot(session)
-        revision = config_revision(session)
+        snapshot = build_snapshot(session, svc.app_settings)
+        revision = config_revision(session, svc.app_settings)
     managed = destination == "managed"
     if managed:
         save_managed(svc.app_settings.data_dir, snapshot)
@@ -105,13 +105,16 @@ def opal_config_load(
     inline = request.snapshot if request else None
     warnings: list[OpalValidationIssue] = []
     with svc.config_change() as session:
-        require_matching_etag(if_match, config_revision(session), "configuration")
+        require_matching_etag(if_match, config_revision(session, svc.app_settings), "configuration")
         snapshot = inline if inline is not None else load_managed(svc.app_settings.data_dir)
         _check_snapshot_semantics(snapshot)
-        applied = apply_snapshot(session, snapshot)
+        applied = apply_snapshot(session, snapshot, svc.app_settings)
     after_revision = svc.config_etag()
     pending = [
-        key for key in snapshot.settings if key in SETTINGS and svc.setting_pending_restart(key, snapshot.settings[key])
+        key
+        for key in snapshot.settings
+        if key in SETTINGS
+        and svc.setting_pending_restart(key, effective_value(key, to_storage(snapshot.settings[key]), svc.app_settings))
     ]
     if pending:
         warnings.append(_issue("restart_required", "settings", "settings changes take effect after service restart"))
@@ -161,4 +164,5 @@ def opal_config_validate(
         for key in stored
         if key not in SETTINGS
     ]
+    warnings.extend(_issue("invalid_overlay", "", problem) for problem in overlay_problems())
     return OpalConfigValidation(valid=True, errors=[], warnings=warnings)
