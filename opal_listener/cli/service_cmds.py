@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import typer
 import yaml
+import os
 
 from opal_listener.app_settings import get_app_settings
 from opal_listener.cli.client import CliError
@@ -177,7 +178,8 @@ def _status_line(status: dict[str, Any]) -> str:
 def service_start(
     ctx: typer.Context,
     host: str = typer.Option("127.0.0.1", "--host"),
-    port: int = typer.Option(8000, "--port", min=1, max=65535),
+    port: int = typer.Option(int(os.getenv("OPAL_LISTENER_PORT", "42001")),
+                             "--port", min=1, max=65535),
     data_dir: Path | None = typer.Option(None, "--data-dir", help="OPAL_LISTENER_DATA_DIR for the server"),
     append: bool = typer.Option(False, "--append", help="Append to the log file instead of truncating it"),
     log_level: LogLevel | None = typer.Option(
