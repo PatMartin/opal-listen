@@ -13,14 +13,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from opal_listener.cli import transcribe_cmds
-from opal_listener.service.audio.capture import AudioFrame, AudioSource
+from opal_listener.cli import recording
 from opal_listener.service.audio.pcm import write_wav_bytes
 from opal_listener.service.listener_service import ListenerService
 from opal_listener.service.providers import manager
 from opal_listener.service.providers.base import ProviderConfig, ProviderError, Transcript
 from opal_listener.service.providers.whisper_refiner import FasterWhisperRefiner
-from opal_listener.tests.conftest import CliHarness, log_counts, patch_settings, tone_frame
+from opal_listener.tests.conftest import CliHarness, FakeMic, log_counts, patch_settings, tone_frame
 
 WAV = write_wav_bytes(tone_frame() * 10)
 
@@ -176,38 +175,6 @@ def test_whisper_device_selection(
 # --- CLI -----------------------------------------------------------------------------------------
 
 
-class FakeMic(AudioSource):
-    """Delivers 100 ms blocks forever; raises `interrupt` after `after` blocks when given."""
-
-    description = "fake mic"
-
-    def __init__(self, after: int = 0, interrupt: BaseException | None = None) -> None:
-        self.after, self.interrupt, self.reads, self.stopped = after, interrupt, 0, False
-
-    def start(self) -> None:
-        pass
-
-    def stop(self) -> None:
-        self.stopped = True
-
-    def read(self, timeout: float) -> AudioFrame | None:
-        if self.interrupt and self.reads == self.after:
-            raise self.interrupt
-        self.reads += 1
-        return AudioFrame(tone_frame(), 0.0)
-
-
-@pytest.fixture
-def in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
-
-
-def _use_mic(monkeypatch: pytest.MonkeyPatch, mic: FakeMic) -> FakeMic:
-    monkeypatch.setattr(transcribe_cmds, "mic_factory", lambda: mic)
-    return mic
-
-
 def test_cli_audio_converts_and_writes_out(cli: CliHarness, fake_provider: Any, in_tmp: Path) -> None:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav:
@@ -234,9 +201,9 @@ def test_cli_audio_converts_and_writes_out(cli: CliHarness, fake_provider: Any, 
     ids=["full-duration", "ctrl-c-keeps-audio"],
 )
 def test_cli_mic_records_then_transcribes(
-    cli: CliHarness, fake_provider: Any, in_tmp: Path, monkeypatch: pytest.MonkeyPatch, mic: FakeMic, duration_ms: int
+    cli: CliHarness, fake_provider: Any, in_tmp: Path, use_mic: Any, mic: FakeMic, duration_ms: int
 ) -> None:
-    _use_mic(monkeypatch, mic)
+    use_mic(mic)
     fake_provider.script.append("from the mic")
 
     body = cli.json("transcribe", "mic", "--duration", "2")
@@ -247,9 +214,9 @@ def test_cli_mic_records_then_transcribes(
 
 
 def test_cli_mic_keeps_the_recording_when_transcription_fails(
-    cli: CliHarness, whisper: type[FakeWhisper], in_tmp: Path, monkeypatch: pytest.MonkeyPatch
+    cli: CliHarness, whisper: type[FakeWhisper], in_tmp: Path, use_mic: Any
 ) -> None:
-    _use_mic(monkeypatch, FakeMic())
+    use_mic(FakeMic())
     whisper.fail = True
 
     result = cli("transcribe", "mic", "--duration", "1", "--engine", "whisper", "--out", "a.txt")
@@ -264,7 +231,7 @@ def test_cli_mic_keeps_the_recording_when_transcription_fails(
 def test_cli_mic_checks_duration_and_server_before_recording(
     cli: CliHarness, in_tmp: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(transcribe_cmds, "mic_factory", lambda: pytest.fail("must not record"))
+    monkeypatch.setattr(recording, "mic_factory", lambda: pytest.fail("must not record"))
     assert cli("transcribe", "mic", "--duration", "0").exit_code == 2
     assert cli("transcribe", "mic", "--duration", "100000").exit_code == 2
 

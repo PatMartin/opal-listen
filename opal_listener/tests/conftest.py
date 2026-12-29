@@ -14,9 +14,11 @@ from typer.testing import CliRunner
 
 from opal_listener.app_settings import PACKAGE_DIR, AppSettings
 from opal_listener.cli import client as cli_client
+from opal_listener.cli import recording
 from opal_listener.cli.main import app as cli_app
 from opal_listener.data.db import Database
 from opal_listener.main import create_app
+from opal_listener.service.audio.capture import AudioFrame, AudioSource
 from opal_listener.service.listener_service import ListenerService
 from opal_listener.service.providers.fake_provider import FakeListenerProvider
 
@@ -177,6 +179,45 @@ def cli(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> CliHarness:
 
 
 # --- synthetic audio -----------------------------------------------------------------------------
+
+
+class FakeMic(AudioSource):
+    """Delivers 100 ms blocks forever; raises `interrupt` after `after` blocks when given."""
+
+    description = "fake mic"
+
+    def __init__(self, after: int = 0, interrupt: BaseException | None = None) -> None:
+        self.after, self.interrupt, self.reads, self.stopped = after, interrupt, 0, False
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    def read(self, timeout: float) -> AudioFrame | None:
+        if self.interrupt and self.reads == self.after:
+            raise self.interrupt
+        self.reads += 1
+        return AudioFrame(tone_frame(), 0.0)
+
+
+@pytest.fixture
+def in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run with a temporary current directory, for commands that write default filenames."""
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def use_mic(monkeypatch: pytest.MonkeyPatch) -> Callable[[AudioSource], AudioSource]:
+    """Make the CLI record from a test source instead of the real microphone."""
+
+    def use(mic: AudioSource) -> AudioSource:
+        monkeypatch.setattr(recording, "mic_factory", lambda: mic)
+        return mic
+
+    return use
 
 
 def tone_frame(ms: int = 100, amplitude: int = 8000, freq: float = 440.0, rate: int = 16000) -> bytes:

@@ -5,7 +5,6 @@ The microphone is recorded here, on the machine running the CLI, then uploaded l
 from __future__ import annotations
 
 import tempfile
-import time
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -17,18 +16,10 @@ import typer
 from opal_listener.app_settings import get_app_settings
 from opal_listener.cli.client import CliError
 from opal_listener.cli.output import print_json, state
-from opal_listener.service.audio.capture import AudioCaptureError, AudioSource, MicrophoneSource
-from opal_listener.service.audio.pcm import TARGET_RATE, load_wav_bytes, write_wav_bytes
+from opal_listener.cli.recording import BYTES_PER_SECOND, capture, info
+from opal_listener.service.audio.pcm import load_wav_bytes, write_wav_bytes
 
 transcribe_app = typer.Typer(help="Transcribe a WAV file or the microphone to a text file.", no_args_is_help=True)
-
-BYTES_PER_SECOND = TARGET_RATE * 2
-STALL_SECONDS = 5.0
-
-
-def mic_factory() -> AudioSource:
-    """Tests replace this with a scripted audio source."""
-    return MicrophoneSource(frame_ms=100, max_queue=100)
 
 
 class Engine(StrEnum):
@@ -42,11 +33,6 @@ ENGINE_OPTION = typer.Option(None, "--engine", help="Speech-to-text engine [defa
 
 def _timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-
-
-def _info(ctx: typer.Context, message: str) -> None:
-    if not state(ctx).json_output:
-        typer.echo(message, err=True)
 
 
 def _upload(ctx: typer.Context, wav: bytes, name: str, engine: Engine | None) -> dict[str, Any]:
@@ -72,7 +58,7 @@ def _write_result(ctx: typer.Context, result: dict[str, Any], out: Path) -> None
     if state(ctx).json_output:
         print_json({**result, "output": str(out)})
     else:
-        _info(ctx, f"saved to {out}")
+        info(ctx, f"saved to {out}")
 
 
 @transcribe_app.command("audio")
@@ -95,39 +81,9 @@ def transcribe_audio(
 
 
 def _record(ctx: typer.Context, duration: float) -> bytes:
-    """Record 16 kHz mono PCM for `duration` seconds; Ctrl-C ends early and keeps the audio."""
-    target = int(duration * TARGET_RATE) * 2
-    source = mic_factory()
     chunks: list[bytes] = []
-    size = 0
-    try:
-        source.start()
-        _info(ctx, f"recording {duration:g} s from '{source.description}' (Ctrl-C to stop early)")
-        last_frame = time.monotonic()
-        while size < target:
-            frame = source.read(0.5)
-            if frame is None:
-                if time.monotonic() - last_frame > STALL_SECONDS:
-                    raise AudioCaptureError("microphone stopped delivering audio")
-                continue
-            last_frame = time.monotonic()
-            chunks.append(frame.pcm)
-            size += len(frame.pcm)
-    except KeyboardInterrupt:
-        _info(ctx, "recording stopped")
-    except AudioCaptureError as exc:
-        if not chunks:
-            raise CliError(str(exc)) from exc
-        typer.echo(f"warning: {exc}; transcribing what was recorded", err=True)
-    finally:
-        source.stop()
-    dropped = getattr(source, "dropped_blocks", 0)
-    if dropped:
-        typer.echo(f"warning: {dropped} audio blocks were dropped", err=True)
-    pcm = b"".join(chunks)[:target]
-    if not pcm:
-        raise CliError("no audio was recorded")
-    return pcm
+    capture(ctx, duration, chunks.append)
+    return b"".join(chunks)
 
 
 @transcribe_app.command("mic")

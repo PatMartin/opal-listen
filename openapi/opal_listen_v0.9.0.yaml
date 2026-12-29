@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voice Intent API
-  version: '0.8.0'
+  version: '0.9.0'
   description: "Wakeword, STT, intent recognition, and slot extraction engine\n\n\
     OPAL SUITE STANDARD v2.0.0 (normative; follows the shared kernel version)\nX-Opal-Session-Id is an optional logical\
     \ context identifier; it does not create a server-managed session or grant authorization.\
@@ -2893,6 +2893,31 @@ x-opal-context-standard:
     invented resumability.
 security:
 - BearerAuth: []
+x-opal-local-cli:
+  version: '1.0'
+  description: >-
+    CLI commands that run entirely on the client machine and have no HTTP operation: the one
+    exception to deriving commands from operations. Descriptors use the kernel's `x-opal-cli`
+    spelling (`opal listen [parent] [group] <command>`).
+  commands:
+  - command: record
+    summary: Record the client machine's default microphone to a WAV file.
+    options:
+    - flag: --out
+      alias: -o
+      type: string
+      default: output.wav
+      description: WAV file to write; an existing file is overwritten.
+    - flag: --duration
+      type: number
+      default: 10
+      exclusiveMinimum: 0
+      description: Seconds to record; Ctrl-C ends early and keeps the audio.
+    output:
+      content_type: audio/wav
+      sample_rate_hz: 16000
+      channels: 1
+      bits_per_sample: 16
 x-opal-authorization: {$ref: './shared/opal_kernel.yaml#/x-opal-authorization'}
 x-opal-profile-namespace:
   compartment: opal-listen

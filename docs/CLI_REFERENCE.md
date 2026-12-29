@@ -116,6 +116,7 @@ opal listen
 │   ├── enable NAME
 │   ├── disable NAME
 │   └── log [--limit COUNT]
+├── record [--out FILE] [--duration SECONDS]
 ├── transcribe
 │   ├── audio --in FILE [--out FILE] [--engine vosk|whisper]
 │   └── mic [--out FILE] [--duration SECONDS] [--engine vosk|whisper]
@@ -259,6 +260,17 @@ opal listen test listen --duration 30 --no-start
 `test text` sends text through normalization and intent matching. `test audio` runs a
 16-bit PCM WAV through the recognition pipeline. `test listen` streams live recognition
 events and starts the pipeline by default.
+
+## Recording
+
+```bash
+opal listen record
+opal listen record --out name.wav --duration 60
+```
+
+Records this machine's default microphone to a 16 kHz mono 16-bit WAV (by default 10 seconds
+to `output.wav`, overwriting it). No server is needed. See
+[the CLI guide](CLI.md#record-microphone-to-a-wav-file).
 
 ## Transcription
 

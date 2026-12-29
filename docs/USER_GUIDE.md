@@ -2117,6 +2117,13 @@ opal listen pipeline status
 opal listen pipeline stop
 ```
 
+Record the microphone to a WAV file (no server needed; details in the
+[CLI guide](CLI.md#record-microphone-to-a-wav-file)):
+
+```bash
+opal listen record --out command.wav --duration 5
+```
+
 Speech-to-text to a text file (details in the
 [CLI guide](CLI.md#transcribe-speech-to-text-to-a-file)):
 
@@ -2596,7 +2603,7 @@ python -m opal_listener.tests.audio.generate_fixtures   # regenerate WAV fixture
 | Negative phrases | `tests/negative/negative_phrases.yaml` | Must be `no_match` with a reason |
 | Audio fixtures | `tests/audio/manifest.yaml`, `fixtures/*.wav` | Full pipeline via REST, wakeword false positives and negatives |
 | Noise | `tests/noise/test_noise.py` (`slow`) | Golden WAVs with white/pink noise at 20/10 dB SNR |
-| API / contract | `test_api.py`, `test_contract.py` | CRUD, errors, OpenAPI superset of `openapi/opal_listen_v0.8.0.yaml` |
+| API / contract | `test_api.py`, `test_contract.py` | CRUD, errors, OpenAPI superset of `openapi/opal_listen_v0.9.0.yaml` |
 | CLI | `test_cli.py`, `test_e2e_server.py` | Every command, parity map, real server + SSE |
 | Config / snapshots | `test_config_schema.py`, `test_backup_and_config.py` | YAML schemas, snapshot roundtrip, validate-before-apply, rollback |
 | Migrations | `test_migrations.py` | Upgrade/downgrade, drift, foreign keys |
@@ -2723,4 +2730,4 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | DELETE | `/api/v1/wakeword/{wakeword_id}` | `remove_wakeword` | `wakeword remove` | Wakewords |
 
 See also: [QUICKSTART.md](QUICKSTART.md) · [design.md](design.md) · [implementation_plan.md](implementation_plan.md) ·
-REST contract [opal_listen_v0.8.0.yaml](../openapi/opal_listen_v0.8.0.yaml).
+REST contract [opal_listen_v0.9.0.yaml](../openapi/opal_listen_v0.9.0.yaml).

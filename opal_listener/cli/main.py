@@ -21,6 +21,7 @@ from opal_listener.cli.catalog_cmds import (
 from opal_listener.cli.client import ApiClient, api_url_from_env
 from opal_listener.cli.output import CliState, done, state
 from opal_listener.cli.reactions_cmds import reactions_app
+from opal_listener.cli.recording import record
 from opal_listener.cli.review_cmds import failed_app, perf_app
 from opal_listener.cli.service_cmds import config_app, service_app
 from opal_listener.cli.test_cmds import pipeline_app, test_app
@@ -117,6 +118,8 @@ for sub_app, name in (
 config_app.add_typer(catalog_cmds.config_setting_app, name="setting")
 
 register_tree(listen_app)
+# local command: no REST operation; declared in the contract's x-opal-local-cli
+listen_app.command("record")(record)
 
 
 @listen_app.command("gui")

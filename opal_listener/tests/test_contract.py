@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 from opal_listener.app_settings import PACKAGE_DIR, AppSettings
 from opal_listener.main import create_app
 
-CONTRACT_PATH = PACKAGE_DIR.parent / "openapi" / "opal_listen_v0.8.0.yaml"
+CONTRACT_PATH = PACKAGE_DIR.parent / "openapi" / "opal_listen_v0.9.0.yaml"
 METHODS = ("get", "post", "put", "patch", "delete")
 CONSTRAINTS = ("maxLength", "minLength", "maximum", "minimum", "default", "format", "contentMediaType")
 
@@ -296,6 +296,23 @@ def test_every_operation_has_a_cli_command() -> None:
     missing = sorted(operations - set(OPERATION_COMMANDS))
     assert not missing, f"REST operations without CLI command: {missing}"
     assert not sorted(set(OPERATION_COMMANDS) - operations), "stale CLI mapping entries"
+
+
+def test_local_cli_commands_match_contract() -> None:
+    """Commands without an HTTP operation are declared in x-opal-local-cli: flags and defaults must agree."""
+    from typer.main import get_command
+
+    from opal_listener.cli.main import app
+
+    listen = get_command(app).commands["listen"]
+    for spec in CONTRACT["x-opal-local-cli"]["commands"]:
+        params = {p.opts[0]: p for p in listen.commands[spec["command"]].params}
+        assert set(params) == {option["flag"] for option in spec["options"]}
+        for option in spec["options"]:
+            param = params[option["flag"]]
+            assert param.opts[1:] == ([option["alias"]] if "alias" in option else [])
+            default = str(param.default) if option["type"] == "string" else param.default
+            assert default == option["default"], f"{spec['command']} {option['flag']}"
 
 
 def test_web_ui_parity_table_matches_api_and_cli(generated: dict[str, Any]) -> None:

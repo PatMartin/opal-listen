@@ -23,6 +23,7 @@ The server must therefore be running, either locally or on another machine.
 9. [`setting`: global settings](#9-setting--global-settings)
 10. [`test`: recognition testing](#10-test--recognition-testing)
 11. [`pipeline`: microphone pipeline control](#11-pipeline--microphone-pipeline-control)
+    - [`record`: microphone to a WAV file](#record-microphone-to-a-wav-file)
     - [`transcribe`: speech-to-text to a file](#transcribe-speech-to-text-to-a-file)
 12. [`failed`: failed utterance review](#12-failed--failed-utterance-review)
 13. [Recognition history](#13-recognition-history)
@@ -281,6 +282,7 @@ opal
     ├── profile     list | show | add | update | activate | remove
     ├── test        text | audio | listen | reaction
     ├── pipeline    start | stop | status
+    ├── record
     ├── transcribe  audio | mic
     ├── failed      list | show | add | update | remove
     ├── service     health | start | stop | log | perf
@@ -964,6 +966,28 @@ Important `status` fields:
 
 ---
 
+## `record`: microphone to a WAV file
+
+```bash
+opal listen record                                 # 10 seconds to output.wav
+opal listen record --out name.wav --duration 60
+opal listen record -o take.wav && opal listen transcribe audio --in take.wav
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--out`, `-o` | `output.wav` | WAV file to write. **An existing file is overwritten.** |
+| `--duration` | `10` | Seconds to record |
+
+- Records the default input device of the machine running the CLI (not the server's `audio_device`
+  setting). No server is needed.
+- The file is 16 kHz, mono, 16-bit PCM, ready for `transcribe audio` and `test audio`.
+- Ctrl-C ends early and keeps what was captured. Audio is written as it arrives, so the file stays
+  playable if the process dies. If the microphone cannot be opened, an existing file is left alone.
+- `record` has no REST operation; the contract declares it under `x-opal-local-cli`.
+
+---
+
 ## `transcribe`: speech-to-text to a file
 
 Free-form dictation: no wakeword, command grammar or intent matching, and nothing is logged or published.
@@ -1563,6 +1587,7 @@ the current `ETag` automatically before sending the mutation (missing preconditi
 | `test text` | `POST /api/v1/recognition/test_text` |
 | `test audio` | `POST /api/v1/recognition/test_audio` |
 | `transcribe audio`, `transcribe mic` | `POST /api/v1/transcribe` |
+| `record` | none (runs locally; `x-opal-local-cli`) |
 | `test listen` | `GET /api/v1/recognition/stream` (SSE) |
 | `pipeline start` | `POST /api/v1/recognition/start` |
 | `pipeline stop` | `POST /api/v1/recognition/stop` |
