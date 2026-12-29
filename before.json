@@ -1,0 +1,102 @@
+{
+  "format_version": "1.0.0",
+  "module": "opal-listen",
+  "created_at": "2026-12-02T18:06:57.775116Z",
+  "settings": {
+    "wakeword_engine": "vosk",
+    "vosk_model_path": "/resources/vosk/models/vosk-model-small-en-us-0.15",
+    "reactions_enabled": true,
+    "intent_dispatch": "local"
+  },
+  "resources": {
+    "profiles": [],
+    "wakewords": [
+      {
+        "id": "2",
+        "name": "opal",
+        "enabled": true,
+        "confidence_threshold": 0.8
+      }
+    ],
+    "intents": [
+      {
+        "id": "1",
+        "name": "hello_opal",
+        "description": "Say hello to OPAL",
+        "enabled": true,
+        "confidence_threshold": 0.7,
+        "phrases": [
+          {
+            "id": "1",
+            "phrase": "hello"
+          }
+        ]
+      }
+    ],
+    "slots": [
+      {
+        "id": "1",
+        "name": "room_name",
+        "slot_type": "list",
+        "description": null,
+        "values": [
+          {
+            "id": "1",
+            "value": "office",
+            "aliases": []
+          },
+          {
+            "id": "2",
+            "value": "living room",
+            "aliases": []
+          },
+          {
+            "id": "3",
+            "value": "den",
+            "aliases": []
+          },
+          {
+            "id": "4",
+            "value": "kitchen",
+            "aliases": []
+          },
+          {
+            "id": "5",
+            "value": "dog room",
+            "aliases": []
+          },
+          {
+            "id": "6",
+            "value": "kalis room",
+            "aliases": []
+          },
+          {
+            "id": "7",
+            "value": "daltons room",
+            "aliases": []
+          },
+          {
+            "id": "8",
+            "value": "guest room",
+            "aliases": []
+          },
+          {
+            "id": "9",
+            "value": "brookes room",
+            "aliases": []
+          },
+          {
+            "id": "10",
+            "value": "game room",
+            "aliases": []
+          },
+          {
+            "id": "11",
+            "value": "garage",
+            "aliases": []
+          }
+        ]
+      }
+    ]
+  }
+}
