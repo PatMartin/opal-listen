@@ -360,7 +360,7 @@ The CLI (`opal_listener/cli/*`) is a pure HTTP client.
 | `ListenerService` | Owns the runtime snapshot, provider instances, the live runtime thread, watchdog/recovery, cooldown/dedup, logging, performance tracking, validated config changes, snapshot save/load and event publishing. |
 | `WakewordEngine` / `TranscriptionEngine` / `ListenerProvider` (`providers/base.py`) | Pluggable speech-engine contracts with Pydantic capability and options schemas. Single-role engines register through `opal_listener.wakeword_engines` / `opal_listener.transcription_engines`; combined providers register through `opal_listener.providers`. |
 | `VoskWakewordEngine` / `VoskTranscriptionEngine` / `VoskListenerProvider` | Shared Vosk model cache, two-stage wakeword detector (`vosk_wakeword`), grammar/open transcriber (`vosk_transcription`), out-of-vocabulary filtering, and combined `vosk` provider. |
-| `SttRefiner` (`whisper_refiner.py`) | Optional second-pass STT with faster-whisper. |
+| `SttRefiner` (`whisper_refiner.py`) | faster-whisper: optional second-pass STT for live recognition, and the `whisper` engine of `transcribe`. Runs on a GPU when usable. |
 | `RecognitionPipeline` | Frame-driven state machine: idle (wakeword + pre-roll ring buffer) → capturing (transcriber + VAD + wake confirmation) → outcome. Live audio and uploaded WAVs use the same pipeline. |
 | `MicrophoneSource` | Device resolution, sample-rate probing and a streaming decimator (for example 48 kHz → 16 kHz). |
 | `EnergyVad` | Energy-based voice activity detection with an adaptive noise floor. |
@@ -1447,7 +1447,7 @@ curl -s -X POST "$API/api/v1/recognition/test_audio?require_wakeword=true" \
 Record your own test file:
 
 ```bash
-arecord -f S16_LE -r 16000 -c 1 -d 4 my_command.wav    # say "computer, set a timer for five minutes"
+opal listen record --out my_command.wav --duration 4   # say "computer, set a timer for five minutes"
 curl -s -X POST $API/api/v1/recognition/test_audio -F "file=@my_command.wav" | jq .
 ```
 
@@ -2422,7 +2422,13 @@ opal listen config setting set --name stt_refiner --value faster_whisper
 opal listen config setting set --name whisper_model --value tiny.en
 opal listen config setting set --name whisper_compute_type --value int8
 opal listen service perf summary                  # stt_latency_ms goes up, accuracy should too
+
+# the same Whisper model for plain transcription, without changing live recognition
+opal listen transcribe audio --in my_command.wav --engine whisper
 ```
+
+Whisper uses an NVIDIA GPU when one is usable (`whisper_device`, default `auto`), which makes
+`small.en` and larger models practical. The server log shows `on cuda` or `on cpu`.
 
 Model changes are checked before they are applied. A non-existent path is rejected with `422`.
 
@@ -2437,6 +2443,21 @@ opal listen test text "remember that the milk is in the fridge"
 ```
 
 Open mode is more flexible but less accurate than grammar mode on small models.
+
+For plain text with no intent matching, `transcribe` (next section) always uses open dictation and
+needs no setting change.
+
+### 9.10 Record and transcribe
+
+```bash
+opal listen record --out meeting.wav --duration 600       # no server needed; Ctrl-C ends early
+opal listen transcribe audio --in meeting.wav --out meeting.txt
+opal listen transcribe mic --duration 60 --out memo.txt    # both steps at once
+```
+
+`record` and `transcribe mic` use the default microphone of the machine you type on. More uses,
+including folders of files, other audio formats and voice-triggered notes, are in the
+[Cookbook](COOKBOOK.md#part-3--recording-and-transcription).
 
 ### 9.9 CI: guard your configuration
 
@@ -2636,6 +2657,8 @@ Markers: `vosk` (needs the model on disk) and `slow` (noise tests).
 | `audio_restarts` keeps growing | The device is unstable, or the CPU is starved. See `last_error` in `pipeline status`. Try `audio_block_ms=100` and a powered USB hub. |
 | Database grows | Lower `max_recognition_logs`. Old logs are pruned automatically. |
 | GUI shows "Cannot reach the API" | Fix the API URL in the header. If the GUI is served from another origin, add that origin to `OPAL_LISTENER_CORS_ORIGINS`. |
+| `transcribe` returns `503 ... engine unavailable` | For Vosk, check the model path. For Whisper, install the `whisper` extra and restart; with `whisper_device=cuda`, check the NVIDIA driver and CUDA 12 libraries. |
+| `transcribe audio` rejects the file | Convert it to 16-bit PCM WAV: `ffmpeg -i in.mp3 -ar 16000 -ac 1 -c:a pcm_s16le out.wav`. |
 
 ### 12.2 FAQ
 
@@ -2644,6 +2667,9 @@ API to act on results.
 
 **Does it need internet access?** No. Everything runs locally (Vosk, SQLite and optionally
 faster-whisper). You only need internet to download models and packages.
+
+**Does it save my audio?** The service does not write audio to disk. `opal listen record` writes
+the WAV you ask for, and `transcribe mic` keeps its recording only if transcription fails.
 
 **Do I need a wakeword for text tests?** No. If a wakeword is present it is stripped and reported. If
 not, the whole text is treated as the command.

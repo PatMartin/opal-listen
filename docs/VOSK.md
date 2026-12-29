@@ -169,6 +169,10 @@ The transcript's confidence is the mean per-word confidence (excluding `[unk]`);
 demoted to `no_match` with reason `low_stt_confidence`. Engine endpointing (a meaningful final
 result) can also end the utterance early when the VAD's `use_stt_endpoint` is enabled.
 
+`opal listen transcribe` is separate from the live pipeline: it always uses open dictation, whatever
+`stt_mode` says, and never sends your command phrases to the engine. Its Vosk engine
+(`--engine vosk`) uses the same model path, so a larger model (below) also improves transcripts.
+
 ## 6. Verify the setup
 
 ```bash

@@ -48,6 +48,7 @@ This is **the ears of [OPAL](https://github.com/PatMartin/opal)**. Pair it with 
 - **Teach it plain-English phrases.** Map utterances to *intents*, then extract typed *slots*: `room_name=kitchen`, `temperature=21`, or `duration_minutes=5`.
 - **Environment-aware.** Profiles can tune confidence, voice activity detection (VAD), vocabulary, and which commands are active in a kitchen, noisy room, or car.
 - **Test before you trust.** Text tests, WAV fixtures, live microphone diagnostics, and recognition performance measurements are built in.
+- **Record and transcribe.** `opal listen record` saves the microphone to a WAV; `opal listen transcribe` turns a file or the microphone into plain text, with Vosk or Whisper (on an NVIDIA GPU if you have one).
 - **Improve from its mistakes.** Review failed utterances and turn a useful failure into a training phrase.
 - **API first.** FastAPI serves the REST interface, Typer is its command-line client, and a single-page browser console talks to the same API.
 - **Controlled event integration.** Real live-microphone matches can publish `opal.listen.intent.match` to OPAL Event. Event publication starts **disabled**, deliberately.
@@ -81,7 +82,7 @@ The install provides two entry points:
 | `opal listen ...` | Typer CLI for recognition, catalogs, troubleshooting, and configuration |
 | `opal-listen-svc` | FastAPI service and live listening engine |
 
-You can also run the service with `python -m opal_listener`. The optional Whisper refiner needs the extra dependency:
+You can also run the service with `python -m opal_listener`. Whisper (the optional second-pass refiner, and `transcribe --engine whisper`) needs an extra dependency:
 
 ~~~bash
 pip install -e ".[dev,whisper]"
@@ -160,6 +161,16 @@ A successful interpretation looks roughly like:
 ~~~
 
 Additional fields include confidence scores, normalized text, timing, and diagnostic details. Actual values depend on your audio and model.
+
+Just want a recording, or the words as text?
+
+~~~bash
+opal listen record                              # 10 s of microphone to output.wav
+opal listen transcribe audio --in output.wav    # text to out.<timestamp>.txt
+opal listen transcribe mic --duration 60        # record and transcribe in one step
+~~~
+
+`record` needs no server. `transcribe` is free-form dictation: no wakeword or intents, and nothing is logged or published.
 
 ### Optional: Docker / Raspberry Pi deployment
 
@@ -255,6 +266,12 @@ opal
     │   ├── start
     │   ├── stop
     │   └── status
+    │
+    ├── record                       [--out FILE] [--duration SECONDS]
+    ├── transcribe
+    │   ├── audio                    --in WAV [--out FILE] [--engine vosk|whisper]
+    │   └── mic                      [--out FILE] [--duration SECONDS]
+    │                                [--engine vosk|whisper]
     │
     ├── failed
     │   ├── list                     [--reviewed/--unreviewed]
@@ -567,17 +584,25 @@ opal listen test audio resources/cmds/cmd-cancel.wav \
   --expect-intent cancel
 ~~~
 
-Or make your own (Linux with ALSA):
+Or record your own:
 
 ~~~bash
 # Four seconds, mono, 16-bit PCM at 16 kHz.
-arecord -f S16_LE -r 16000 -c 1 -d 4 ./my-command.wav
+opal listen record --out my-command.wav --duration 4
 
 opal listen test audio ./my-command.wav \
   --require-wakeword --verbose
 ~~~
 
 `--require-wakeword` is important: the audio endpoint does **not** require a wakeword unless you ask it to. Use it when you want the file test to resemble the live microphone's gate. `--no-save` avoids writing a diagnostic recognition log. `--expect-intent` makes the command fail if it matched the wrong intent—ideal for a script.
+
+To get only the words, without wakeword or intent matching, transcribe the file instead:
+
+~~~bash
+opal listen transcribe audio --in my-command.wav --out my-command.txt
+~~~
+
+Input must be 16-bit PCM WAV; `ffmpeg -i memo.mp3 -ar 16000 -ac 1 -c:a pcm_s16le memo.wav` converts other formats.
 
 ### Use case 8: Turn mistakes into improvements
 
@@ -667,7 +692,7 @@ opal listen service perf summary
 opal listen config setting set --name stt_refiner --value none
 ~~~
 
-The optional refiner runs **after** the first recognition pass; it is not the default wakeword detector. Model loading and inference consume resources, so benchmark it on the actual machine.
+The optional refiner runs **after** the first recognition pass; it is not the default wakeword detector. Model loading and inference consume resources, so benchmark it on the actual machine. Whisper uses an NVIDIA GPU when one is usable; the `whisper_device` setting (`auto`, `cpu`, `cuda`) controls that. `transcribe --engine whisper` uses the same model without changing how live recognition works.
 
 ### Use case 11: Connect voice recognition to OPAL Event
 
@@ -783,6 +808,9 @@ snapshot with `opal listen config load` after reading the prompt.
 | "Why didn't that wake me?" | `GET /api/v1/recognition/stream?debug=true` |
 | "Understand this sentence?" | `opal listen test text "..."` |
 | "Re-run recorded speech?" | `opal listen test audio recording.wav --require-wakeword` |
+| "Record the microphone?" | `opal listen record --out recording.wav --duration 30` |
+| "Just give me the text?" | `opal listen transcribe audio --in recording.wav` |
+| "Take dictation?" | `opal listen transcribe mic --duration 60` |
 | "What can I say?" | `opal listen intent list` |
 | "What did it hear?" | `opal listen service perf last` |
 | "What failed?" | `opal listen failed list --unreviewed` |
@@ -816,7 +844,7 @@ snapshot with `opal listen config load` after reading the prompt.
                                             HTTP or ZeroMQ
 ~~~
 
-The **CLI uses REST** for catalog management, recognition tests, pipeline control, performance, and config snapshots. `test listen` consumes a server-sent event stream, so you can watch live results remotely without microphone processing on the CLI machine.
+The **CLI uses REST** for catalog management, recognition tests, transcription, pipeline control, performance, and config snapshots. `test listen` consumes a server-sent event stream, so you can watch live results remotely without microphone processing on the CLI machine. `record` and `transcribe mic` are the opposite: they use the microphone of the CLI machine, and `record` never contacts the server.
 
 The browser console at `/ui/opal-listen.html` is bundled with the service, not a separate SPA build.
 
@@ -843,6 +871,9 @@ Every registered runtime setting also accepts an `OPAL_LISTENER_<SETTING>` envir
 | `event_publication_enabled` | **false** in the seeded settings; enable deliberately |
 | `stt_mode` | `grammar` by default; `open` for freer dictation |
 | `stt_refiner` | `none` by default; optional `faster_whisper` |
+| `whisper_model` | `tiny.en` by default; larger models such as `small.en` are more accurate |
+| `whisper_device` | `auto` (NVIDIA GPU when usable), `cpu` or `cuda` |
+| `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES` | 128 MiB upload cap for `transcribe` |
 | `auto_start_listener` | false, so the microphone pipeline starts on demand |
 
 The CLI's `config setting set` updates a **single key**, reading the current strong ETag and sending a conditional update through REST. This guards against overwriting a concurrent settings change. Some process-level changes require restarting the service.
@@ -855,7 +886,7 @@ The CLI's `config setting set` updates a **single key**, reading the current str
 - **Profiles + catalogs:** reusable YAML-backed wakewords, intents, slots, and environment-specific thresholds.
 - **SQLite:** persisted catalogs, recognition logs, failed utterances, and metrics.
 - **SSE + event publication:** local live observation plus optional external OPAL Event integration.
-- **Optional Whisper refinement:** a second transcription pass; not required for the local-first starter experience.
+- **Optional Whisper:** a second pass over live recognition, or the engine for `transcribe`; not required for the local-first starter experience.
 
 ## Testing and development
 
@@ -917,7 +948,8 @@ opal-listen/
 ### More to read
 
 - [Quickstart](docs/QUICKSTART.md) — installation, setup, model, microphone, first commands.
-- [Cookbook](docs/COOKBOOK.md) — 40 copy-paste recipes: 20 with opal-listen alone, 20 across the OPAL suite.
+- [Cookbook](docs/COOKBOOK.md) — 46 copy-paste recipes: opal-listen alone, the OPAL suite, and recording and transcription.
+- [Recipes](docs/RECIPES.md) — a short walk from wakeword to reaction, recording and transcription.
 - [CLI reference](docs/CLI.md) — detailed guide and examples.
 - [CLI command reference](docs/CLI_REFERENCE.md) — concise command and option inventory.
 - [User guide](docs/USER_GUIDE.md) — extensive guidance for running and tuning the listener.

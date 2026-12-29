@@ -16,30 +16,18 @@ from fastapi.testclient import TestClient
 from opal_listener.cli import recording
 from opal_listener.service.audio.pcm import write_wav_bytes
 from opal_listener.service.listener_service import ListenerService
-from opal_listener.service.providers import manager
-from opal_listener.service.providers.base import ProviderConfig, ProviderError, Transcript
+from opal_listener.service.providers.base import ProviderConfig, Transcript
 from opal_listener.service.providers.whisper_refiner import FasterWhisperRefiner
-from opal_listener.tests.conftest import CliHarness, FakeMic, log_counts, patch_settings, tone_frame
+from opal_listener.tests.conftest import (
+    CliHarness,
+    FakeMic,
+    FakeWhisper,
+    log_counts,
+    patch_settings,
+    tone_frame,
+)
 
 WAV = write_wav_bytes(tone_frame() * 10)
-
-
-class FakeWhisper:
-    fail = False
-
-    def load(self, config: Any) -> None:
-        if self.fail:
-            raise ProviderError("faster-whisper not installed")
-
-    def transcribe(self, pcm: bytes) -> Transcript:
-        return Transcript(text="Whisper heard this.", confidence=0.8)
-
-
-@pytest.fixture
-def whisper(monkeypatch: pytest.MonkeyPatch) -> type[FakeWhisper]:
-    monkeypatch.setattr(FakeWhisper, "fail", False)
-    monkeypatch.setattr(manager, "create_refiner", lambda name: FakeWhisper())
-    return FakeWhisper
 
 
 def _post(client: TestClient, data: bytes = WAV, **params: Any) -> Any:

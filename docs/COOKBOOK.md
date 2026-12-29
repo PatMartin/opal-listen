@@ -1,6 +1,7 @@
 # OPAL Listen Cookbook
 
-Forty recipes for `opal-listen` alone, then across the whole OPAL suite.
+Forty-six recipes: for `opal-listen` alone, across the whole OPAL suite, and for
+recording and transcription.
 
 **How to use the snippets:** every recipe is one fenced code block — hover it on
 GitHub (or any CommonMark renderer) and click the copy icon that appears, then
@@ -21,6 +22,8 @@ paste straight into your shell. Multi-step recipes paste as a single unit.
 - Names of intents, slots and profiles must be `snake_case`.
 - Part 1 builds on the seeded catalog (intents `light_turn_on`, `get_time`,
   `cancel`…, slot `room_name`) — run the recipes in order on a fresh install.
+- `opal listen record` and `transcribe mic` use the default microphone of the
+  machine you type on, not the server's `audio_device` setting.
 - Run `opal listen tree` any time for a live map of every command and flag below.
 
 ---
@@ -85,8 +88,16 @@ opal listen failed list
 `test audio` feeds a real 16-bit PCM file through wakeword detection, STT and
 intent matching end-to-end. `--require-wakeword` makes a file score as `no_match`
 unless it actually opens with the wakeword — perfect for negative samples too.
+`record` makes the samples, in your voice and your room.
 
 ```bash
+mkdir -p samples/positives samples/negatives
+for i in 1 2 3; do
+  echo "take $i: say 'computer, turn on the lights'"
+  opal listen record --out samples/positives/take$i.wav --duration 4
+done
+opal listen record --out samples/negatives/smalltalk.wav --duration 10   # chat, no wakeword
+
 for f in samples/positives/*.wav; do
   opal listen test audio "$f" --require-wakeword --expect-intent lights_on || echo "FAIL: $f"
 done
@@ -98,9 +109,12 @@ opal listen test audio samples/negatives/smalltalk.wav --require-wakeword --verb
 The live SSE stream (`GET /api/v1/recognition/stream?debug=true`) emits every event:
 a real-time dBFS level meter, partial transcripts, VAD and wakeword events, then
 the final result. The fastest way to answer "did it even hear me?". The CLI's
-`test listen` prints results only; the debug stream is a raw curl away:
+`test listen` prints results only; the debug stream is a raw curl away. To hear
+for yourself what a microphone picks up, record a few seconds first (on the
+machine you type on, using its default input):
 
 ```bash
+opal listen record --out mic-check.wav --duration 5 && aplay mic-check.wav
 curl -N "http://localhost:42001/api/v1/recognition/stream?debug=true"
 ```
 
@@ -234,9 +248,13 @@ opal listen profile activate default
 ### 15. Turn "it didn't understand me" into training data
 
 Users report misses; you log them, review, and write the corrected transcript
-into the right intent as a training phrase.
+into the right intent as a training phrase. To see what the engine hears, record
+the phrase and transcribe it. `transcribe` is free dictation, so it can differ
+from what the grammar-constrained pipeline reports.
 
 ```bash
+opal listen record --out miss.wav --duration 5        # say the phrase that was missed
+opal listen transcribe audio --in miss.wav --out miss.txt
 opal listen failed add "light on in the kitchen" --expected-intent light_turn_on \
   --notes "field report: quiet voice at distance"
 opal listen failed list --unreviewed
@@ -292,15 +310,21 @@ your conditions use, such as `intent_confidence` above, or test for presence wit
 
 ### 19. Hot-swap the recognition engine — no restart
 
-Everything in the settings catalog applies live. Flip grammar-constrained STT to
-open dictation, bolt on the faster-whisper refiner for a second pass, and roll it
-back with `config setting remove` — all while the pipeline keeps running.
+Everything in the settings catalog applies live. Compare the engines on one
+recording, then flip grammar-constrained STT to open dictation, bolt on the
+faster-whisper refiner for a second pass, and roll it back with
+`config setting remove` — all while the pipeline keeps running. Whisper needs the
+`whisper` extra on the server.
 
 ```bash
+opal listen record --out sample.wav --duration 6      # say a free-form sentence
+opal listen transcribe audio --in sample.wav --out vosk.txt --engine vosk
+opal listen transcribe audio --in sample.wav --out whisper.txt --engine whisper
+# now change the recognition pipeline itself:
 opal listen config setting set --name stt_mode --value open
 opal listen config setting set --name stt_refiner --value faster_whisper
 opal listen config setting set --name whisper_model --value base.en
-opal listen test text "computer, what is the airspeed of an unladen swallow"
+opal listen test audio sample.wav --verbose
 # back out:
 opal listen config setting remove --name stt_refiner
 opal listen config setting remove --name whisper_model
@@ -656,16 +680,16 @@ opal event rules create --json \
 
 ### 39. Dictation → meeting notes → spoken summary
 
-`stt_mode open` turns listen into a dictation surface; collected transcripts
-feed `opal think` for summarization and the digest comes back through talk.
+`transcribe mic` records the meeting and writes the transcript, with no wakeword
+and no settings to change; `opal think` summarizes it and the digest comes back
+through talk. Press Ctrl-C when the meeting ends. Add `--engine whisper` for
+punctuated text.
 
 ```bash
-opal listen config setting set --name stt_mode --value open
-opal listen --json test listen --duration 600 --verbose > meeting.ndjson
-jq -sr '[.[].transcript] | join("\n")' meeting.ndjson \
+opal listen transcribe mic --duration 3600 --out meeting.txt
+cat meeting.txt \
   | opal think ask "Summarize this meeting transcript in three sentences:" --no-stream \
   | opal talk generate - -o summary.wav && aplay summary.wav
-opal listen config setting set --name stt_mode --value grammar
 ```
 
 ### 40. Whole-suite incident bundle
@@ -686,6 +710,102 @@ opal talk info                           > incident-$day/talk-info.txt
 opal think health                        > incident-$day/think-health.txt
 opal-look-cli engines list               > incident-$day/look-engines.txt
 tar -czf incident-$day.tgz incident-$day
+```
+
+---
+
+## Part 3 — recording and transcription
+
+`record` writes a WAV file. `transcribe` turns speech into text: free-form
+dictation with no wakeword or intents, and nothing is logged or published.
+
+### 41. Voice memo to a text file
+
+Talk, press Ctrl-C when done, keep the text. Without `--out` the file is named
+`out.<date>_<time>.txt`. If transcription fails, the audio is kept as
+`recording.<date>_<time>.wav` so nothing is lost.
+
+```bash
+opal listen transcribe mic --out memo.txt               # up to 30 seconds
+opal listen transcribe mic --duration 300 --out standup.txt
+```
+
+### 42. Transcribe a whole folder of recordings
+
+One text file beside each WAV, then search what was said.
+
+```bash
+for f in recordings/*.wav; do
+  opal listen transcribe audio --in "$f" --out "${f%.wav}.txt" || echo "FAIL: $f"
+done
+grep -il "invoice" recordings/*.txt
+```
+
+### 43. Transcribe an MP3, a phone memo or a video
+
+`transcribe audio` reads 16-bit PCM WAV; `ffmpeg` converts nearly anything else
+to it. The default upload cap (128 MiB) is about 70 minutes of audio in this
+format.
+
+```bash
+ffmpeg -i interview.mp3 -ar 16000 -ac 1 -c:a pcm_s16le interview.wav
+opal listen transcribe audio --in interview.wav --out interview.txt
+```
+
+### 44. Better transcripts on an NVIDIA GPU
+
+Whisper adds punctuation and capitals, and a GPU makes the larger models
+practical. Install the extra into the server's environment
+(`pip install -e ".[whisper]"`) and restart the server. `whisper_device` defaults
+to `auto`: the GPU when it works, else the CPU. The server log says which
+(`on cuda` or `on cpu`). The first use of a model downloads it.
+
+```bash
+opal listen config setting set --name whisper_model --value small.en
+opal listen transcribe audio --in interview.wav --out interview.txt --engine whisper
+opal listen config setting show --name whisper_device
+```
+
+The same model is used by live recognition if `stt_refiner` is `faster_whisper`,
+where a large one may exceed `refiner_timeout_ms`.
+
+### 45. Record here, transcribe on a bigger machine
+
+The CLI records and converts locally, then uploads, so a laptop or Pi can borrow
+another machine's GPU. Any program can call the same operation. The server listens
+on loopback unless told otherwise; when you open it to the LAN, set
+`OPAL_LISTENER_API_TOKEN` on both ends (curl then needs
+`-H "Authorization: Bearer $OPAL_LISTENER_API_TOKEN"`).
+
+```bash
+# on the big machine
+OPAL_LISTENER_HOST=0.0.0.0 opal-listen-svc
+# on the laptop
+opal listen --api-url http://gpu-box:42001 transcribe mic --duration 60 --out idea.txt
+curl -s -F "file=@interview.wav" "http://gpu-box:42001/api/v1/transcribe?engine=whisper" | jq -r .text
+```
+
+### 46. "Computer, take a note"
+
+A reaction runs `transcribe mic`, so a spoken phrase starts a dictation. Wait a
+moment after the phrase for recording to start. Reactions run one at a time, so
+others wait while the note records, and the live pipeline keeps listening. Your
+sound server must allow two programs to capture at once (PipeWire and PulseAudio
+do).
+
+```bash
+mkdir -p "$HOME/bin" "$HOME/notes"
+cat > "$HOME/bin/take_note.sh" <<SH
+#!/usr/bin/env bash
+exec "$(command -v opal)" listen --no-env-file transcribe mic --duration 15 \
+  --out "$HOME/notes/\$(date +%F_%H-%M-%S).txt"
+SH
+chmod +x "$HOME/bin/take_note.sh"
+opal listen intent add take_note --phrase "take a note"
+opal listen reaction add take_note --cond "intent_name eq take_note" \
+  --run "$HOME/bin/take_note.sh" --timeout 120
+opal listen config setting set --name reactions_enabled --value true
+opal listen pipeline start
 ```
 
 ---

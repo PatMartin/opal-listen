@@ -1,4 +1,4 @@
-"""End-to-end regression suite exercising every recipe in docs/COOKBOOK.md (1..40)."""
+"""End-to-end regression suite exercising every recipe in docs/COOKBOOK.md (1..46)."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from opal_listener.tests.conftest import (
     FIXTURES_DIR,
     VOSK_MODEL,
     CliHarness,
+    FakeMic,
     RecordingEventPublisher,
     patch_settings,
     requires_vosk,
@@ -58,7 +59,9 @@ def _isolated_cookbook_env(
     return CliHarness(tc), tc, svc, config_dir, data_dir
 
 
-def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cookbook_part1_recipes_1_to_20_sequential(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_tmp: Path, use_mic: Any, whisper: Any
+) -> None:
     """Run Part 1 (Recipes 1..20) in exact order on a fresh install, verifying every step."""
     cli, tc, svc, _config_dir, data_dir = _isolated_cookbook_env(tmp_path, monkeypatch)
     try:
@@ -126,6 +129,10 @@ def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: 
         assert cli("failed", "list").exit_code == 0
 
         # --- Recipe 5: Batch-test WAV files (exercised here via fake provider; Vosk WAVs tested below) ---
+        use_mic(FakeMic())
+        assert cli("record", "--out", "samples/positives/take1.wav", "--duration", "4").exit_code == 0
+        assert cli("record", "--out", "samples/negatives/smalltalk.wav", "--duration", "10").exit_code == 0
+        assert (in_tmp / "samples" / "positives" / "take1.wav").is_file()
         pos_wav = FIXTURES_DIR / "golden_kitchen_light_on.wav"
         neg_wav = FIXTURES_DIR / "nowake_conversation.wav"
         FakeListenerProvider.script.append("turn on the lights")
@@ -139,6 +146,7 @@ def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: 
         FakeListenerProvider.wakeword_confidence = 0.95
 
         # --- Recipe 6: Open a live sound-engineer console (/api/v1/recognition/stream?debug=true) ---
+        assert cli("record", "--out", "mic-check.wav", "--duration", "5").exit_code == 0
         seen_events: list[str] = []
 
         def _consume_debug_stream() -> None:
@@ -289,6 +297,10 @@ def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: 
         assert cli("profile", "activate", "default").exit_code == 0
 
         # --- Recipe 15: Turn "it didn't understand me" into training data ---
+        assert cli("record", "--out", "miss.wav", "--duration", "5").exit_code == 0
+        FakeListenerProvider.script.append("illuminate the kitchen")
+        assert cli("transcribe", "audio", "--in", "miss.wav", "--out", "miss.txt").exit_code == 0
+        assert (in_tmp / "miss.txt").read_text() == "illuminate the kitchen\n"
         fu_created = cli.json(
             "failed",
             "add",
@@ -336,12 +348,23 @@ def test_cookbook_part1_recipes_1_to_20_sequential(tmp_path: Path, monkeypatch: 
         assert cli("config", "setting", "set", "--name", "reactions_enabled", "--value", "false").exit_code == 0
 
         # --- Recipe 19: Hot-swap the recognition engine — no restart ---
+        assert cli("record", "--out", "sample.wav", "--duration", "6").exit_code == 0
+        real_engine_for = svc._engines.engine_for
+        with monkeypatch.context() as patched:
+            # no Vosk model here: serve the `vosk` choice with the fake engine
+            patched.setattr(svc._engines, "engine_for", lambda name, config, *, role: real_engine_for(
+                "fake", config, role=role
+            ))
+            assert (
+                cli("transcribe", "audio", "--in", "sample.wav", "--out", "vosk.txt", "--engine", "vosk").exit_code
+                == 0
+            )
+        r19 = cli.json("transcribe", "audio", "--in", "sample.wav", "--out", "whisper.txt", "--engine", "whisper")
+        assert r19["engine"] == "whisper"
         assert cli("config", "setting", "set", "--name", "stt_mode", "--value", "open").exit_code == 0
         assert cli("config", "setting", "set", "--name", "stt_refiner", "--value", "faster_whisper").exit_code == 0
         assert cli("config", "setting", "set", "--name", "whisper_model", "--value", "base.en").exit_code == 0
-        assert (
-            cli("test", "text", "computer, what is the airspeed of an unladen swallow").exit_code == 0
-        )
+        assert cli("test", "audio", "sample.wav", "--verbose").exit_code == 0
         assert cli("config", "setting", "remove", "--name", "stt_refiner").exit_code == 0
         assert cli("config", "setting", "remove", "--name", "whisper_model").exit_code == 0
         assert cli("config", "setting", "set", "--name", "stt_mode", "--value", "grammar").exit_code == 0
@@ -404,7 +427,9 @@ def test_cookbook_recipe5_vosk_wav_batch(cli: CliHarness) -> None:
     assert parsed["matched"] is False and parsed["intent_name"] == "no_match"
 
 
-def test_cookbook_part2_recipes_21_to_40(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cookbook_part2_recipes_21_to_40(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_tmp: Path, use_mic: Any
+) -> None:
     """Verify all opal-listen commands, event envelopes, headers, and jq schemas in Part 2 (21..40)."""
     cli, tc, svc, _config_dir, _data_dir = _isolated_cookbook_env(tmp_path, monkeypatch)
     try:
@@ -549,15 +574,10 @@ def test_cookbook_part2_recipes_21_to_40(tmp_path: Path, monkeypatch: pytest.Mon
         assert cli("test", "text", "computer, change your voice", "--expect-intent", "next_voice").exit_code == 0
 
         # --- Recipe 39: Dictation -> meeting notes -> spoken summary ---
-        assert cli("config", "setting", "set", "--name", "stt_mode", "--value", "open").exit_code == 0
-        # Stream live mic utterance and verify `--json test listen --verbose` emits JSON objects with `.transcript`
+        use_mic(FakeMic())
         FakeListenerProvider.script.append("quarterly revenue grew twelve percent")
-        svc._source_factory = lambda s: ScriptedSource(COMMAND_FRAMES)
-        r39 = cli("--json", "test", "listen", "--count", "1", "--verbose")
-        assert r39.exit_code == 0, r39.output
-        streamed_obj: dict[str, Any] = json.loads(r39.output)
-        assert streamed_obj["transcript"] == "quarterly revenue grew twelve percent"
-        assert cli("config", "setting", "set", "--name", "stt_mode", "--value", "grammar").exit_code == 0
+        assert cli("transcribe", "mic", "--duration", "3600", "--out", "meeting.txt").exit_code == 0
+        assert (in_tmp / "meeting.txt").read_text() == "quarterly revenue grew twelve percent\n"
 
         # --- Recipe 40: Whole-suite incident bundle ---
         incident_settings = cli.json("config", "setting", "list")
@@ -568,6 +588,81 @@ def test_cookbook_part2_recipes_21_to_40(tmp_path: Path, monkeypatch: pytest.Mon
         assert incident_validate["valid"] is True
         assert "state" in incident_pipeline
         assert "count" in incident_perf
+    finally:
+        tc.__exit__(None, None, None)
+        svc.shutdown()
+        svc.db.dispose()
+
+
+def test_cookbook_part3_recipes_41_to_46(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_tmp: Path, use_mic: Any, whisper: Any
+) -> None:
+    """Recording and transcription recipes, with a scripted microphone and test-double engines."""
+    cli, tc, svc, _config_dir, _data_dir = _isolated_cookbook_env(tmp_path, monkeypatch)
+    try:
+        FakeListenerProvider.script.clear()
+        FakeListenerProvider.fail_load = False
+        patch_settings(tc, listener_provider="fake")
+        use_mic(FakeMic())
+
+        # --- Recipe 41: Voice memo to a text file ---
+        FakeListenerProvider.script.extend(["first memo", "stand up notes"])
+        assert cli("transcribe", "mic", "--out", "memo.txt").exit_code == 0
+        assert cli("transcribe", "mic", "--duration", "300", "--out", "standup.txt").exit_code == 0
+        assert (in_tmp / "standup.txt").read_text() == "stand up notes\n"
+
+        # --- Recipe 42: Transcribe a whole folder of recordings ---
+        assert cli("record", "--out", "recordings/a.wav", "--duration", "1").exit_code == 0
+        FakeListenerProvider.script.append("please send the invoice")
+        assert cli("transcribe", "audio", "--in", "recordings/a.wav", "--out", "recordings/a.txt").exit_code == 0
+        assert "invoice" in (in_tmp / "recordings" / "a.txt").read_text()
+
+        # --- Recipe 43: Transcribe an MP3, a phone memo or a video (ffmpeg's output is a WAV like this) ---
+        assert cli("record", "--out", "interview.wav", "--duration", "2").exit_code == 0
+        assert cli("transcribe", "audio", "--in", "interview.wav", "--out", "interview.txt").exit_code == 0
+
+        # --- Recipe 44: Better transcripts on an NVIDIA GPU ---
+        assert cli("config", "setting", "set", "--name", "whisper_model", "--value", "small.en").exit_code == 0
+        r44 = cli.json("transcribe", "audio", "--in", "interview.wav", "--out", "interview.txt", "--engine", "whisper")
+        assert r44["engine"] == "whisper"
+        assert cli.json("config", "setting", "show", "--name", "whisper_device")["value"] == "auto"
+
+        # --- Recipe 45: Record here, transcribe on a bigger machine ---
+        from opal_listener.cli.main import app as cli_app
+
+        r45 = cli.runner.invoke(
+            cli_app,
+            ["listen", "--api-url", "http://gpu-box:42001", "transcribe", "mic", "--duration", "60", "--out", "i.txt"],
+        )
+        assert r45.exit_code == 0, r45.output
+        response = tc.post(
+            "/api/v1/transcribe",
+            params={"engine": "whisper"},
+            files={"file": ("interview.wav", (in_tmp / "interview.wav").read_bytes(), "audio/wav")},
+        )
+        assert response.json()["text"]
+
+        # --- Recipe 46: "Computer, take a note" ---
+        assert cli("intent", "add", "take_note", "--phrase", "take a note").exit_code == 0
+        assert (
+            cli(
+                "reaction",
+                "add",
+                "take_note",
+                "--cond",
+                "intent_name eq take_note",
+                "--run",
+                str(tmp_path / "take_note.sh"),
+                "--timeout",
+                "120",
+            ).exit_code
+            == 0
+        )
+        assert cli("config", "setting", "set", "--name", "reactions_enabled", "--value", "true").exit_code == 0
+        [hit] = [r for r in cli.json("test", "reaction", "--text", "computer, take a note") if r["name"] == "take_note"]
+        assert hit["match"] is True
+        FakeListenerProvider.script.append("buy oat milk")
+        assert cli("--no-env-file", "transcribe", "mic", "--duration", "15", "--out", "note.txt").exit_code == 0
     finally:
         tc.__exit__(None, None, None)
         svc.shutdown()

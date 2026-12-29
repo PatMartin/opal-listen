@@ -737,6 +737,10 @@ opal listen config setting list
 opal listen config setting set --name whisper_model --value medium.en
 opal listen config setting set --name whisper_model --value tiny.en
 
+# Keep Whisper off the GPU, then return to automatic selection
+opal listen config setting set --name whisper_device --value cpu
+opal listen config setting remove --name whisper_device
+
 # Enable the optional second-pass refiner (requires the [whisper] extra)
 opal listen config setting set --name stt_refiner --value faster_whisper
 
@@ -875,7 +879,7 @@ opal listen test audio resources/cmds/cmd-kitchen-lights-on.wav --require-wakewo
 opal listen test audio resources/cmds/cmd-cancel.wav --expect-intent cancel
 
 # Record your own command (4 s, 16 kHz mono) and test it
-arecord -f S16_LE -r 16000 -c 1 -d 4 my_command.wav
+opal listen record --out my_command.wav --duration 4
 opal listen test audio my_command.wav -v
 ```
 
@@ -1533,6 +1537,10 @@ opal listen --json intent list \
 | `test audio` returns `no_wakeword` | You used `--require-wakeword` and the recording has no audible wakeword. Check with `-v`. |
 | `test listen` shows nothing | Check `config setting list` (look at `audio_device`) and `pipeline status`. Debug-level stream events (audio levels, partials) are available via `GET /api/v1/recognition/stream?debug=true`. |
 | Commands get cut off | Raise `silence_end_ms` in the active profile, or set `use_stt_endpoint=false`. |
+| `transcribe audio` rejects the file | It needs 16-bit PCM WAV: `ffmpeg -i in.mp3 -ar 16000 -ac 1 -c:a pcm_s16le out.wav`. |
+| `HTTP 503: ... whisper engine unavailable` | Install the `whisper` extra in the server's environment and restart it. With `whisper_device=cuda`, also check the NVIDIA driver and CUDA 12 libraries. |
+| Transcripts are inaccurate | Use `--engine whisper` with a larger `whisper_model` such as `small.en`, or a larger Vosk model. |
+| Whisper is slow | Look for `on cpu` in the server log; see `whisper_device`. |
 | False wakeword triggers | Raise the wakeword threshold, add sound-alikes to `wakeword_distractors`, or set `wakeword_trigger final`. |
 | `vocabulary` warning in `doctor` | A phrase or alias uses a word the speech model doesn't know. Rephrase it or use a larger model. |
 | Long operations time out | Increase `--timeout`, e.g. `opal listen --timeout 300 config load --in snapshot.json -y`. |

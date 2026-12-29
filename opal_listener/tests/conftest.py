@@ -20,6 +20,8 @@ from opal_listener.data.db import Database
 from opal_listener.main import create_app
 from opal_listener.service.audio.capture import AudioFrame, AudioSource
 from opal_listener.service.listener_service import ListenerService
+from opal_listener.service.providers import manager
+from opal_listener.service.providers.base import ProviderError, Transcript
 from opal_listener.service.providers.fake_provider import FakeListenerProvider
 
 
@@ -176,6 +178,29 @@ class CliHarness:
 def cli(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> CliHarness:
     monkeypatch.setattr(cli_client, "client_factory", lambda base_url, timeout: client)
     return CliHarness(client)
+
+
+class FakeWhisper:
+    """Stand-in for the faster-whisper refiner; set `fail` to simulate the missing extra."""
+
+    fail = False
+
+    def load(self, config: Any) -> None:
+        if self.fail:
+            raise ProviderError("faster-whisper not installed")
+
+    def refine(self, pcm: bytes, draft: Transcript) -> Transcript:
+        return draft
+
+    def transcribe(self, pcm: bytes) -> Transcript:
+        return Transcript(text="Whisper heard this.", confidence=0.8)
+
+
+@pytest.fixture
+def whisper(monkeypatch: pytest.MonkeyPatch) -> type[FakeWhisper]:
+    monkeypatch.setattr(FakeWhisper, "fail", False)
+    monkeypatch.setattr(manager, "create_refiner", lambda name: FakeWhisper())
+    return FakeWhisper
 
 
 # --- synthetic audio -----------------------------------------------------------------------------

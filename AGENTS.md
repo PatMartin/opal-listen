@@ -46,7 +46,8 @@ OPAL_NO_DOTENV=1 python -m pytest opal_listener/tests -q --cov=opal_listener --c
   `service._source_factory` with `ScriptedSource` (see `tests/test_pipeline_runtime.py`).
 - Vosk: library required; model path above. `vosk`-marked tests skip without it.
 - faster-whisper: optional (`pip install -e ".[whisper]"`); refinement tests use
-  `service._refine_worker._refiner_for` test doubles instead.
+  `service._refine_worker._refiner_for` test doubles instead, and transcribe tests patch
+  `manager.create_refiner`.
 - OPAL Event: `pyzmq` and the HTTP publisher are always importable; event delivery is exercised
   via `RecordingEventPublisher` in `conftest.py` — no live opal-event needed for tests.
 
@@ -55,6 +56,10 @@ OPAL_NO_DOTENV=1 python -m pytest opal_listener/tests -q --cov=opal_listener --c
 `openapi/opal_listen_v*.yaml` is the upstream API contract; `test_contract.py` asserts the
 generated OpenAPI is a compatible superset. Additive optional fields are compatible; changed
 fields or new required fields are contract amendments.
+
+CLI commands that run only on the client (`record`) have no HTTP operation; they are declared in
+the contract's `x-opal-local-cli`, and `test_contract.py` keeps their flags and defaults in step.
+Tests record from `FakeMic` via the `use_mic` fixture, never the real microphone.
 
 ## Live smoke test
 

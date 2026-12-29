@@ -228,6 +228,16 @@ Room noise is handled by profile **VAD settings**, not by the device settings: t
 
 ## 7. Verify end to end
 
+To check the microphone on its own, record a few seconds and play them back. This
+uses the default input of the machine you type on, not the `audio_device` setting:
+
+```bash
+opal listen record --out mic-check.wav --duration 5
+aplay mic-check.wav                              # Linux; or open the file in any player
+```
+
+Then check the pipeline, which does use `audio_device`:
+
 ```bash
 python -m sounddevice                              # confirm the configured device index/substring
 opal listen pipeline start                       # or rely on test listen --start
@@ -267,3 +277,4 @@ Heads-up: the health `microphone` check is only a **warning** unless `auto_start
 | `No matching distribution found for vosk` (Cygwin) | You're on Cygwin's own python3 — install/run native Windows Python instead (section 4). |
 | Git Bash: model path "not found" though it exists | MSYS didn't rewrite the env-var value; use `C:/...` syntax or put the path in `.env`. |
 | Device index worked yesterday, fails today | Indices are enumeration order; switch `audio_device` to a name substring. |
+| `record` or `transcribe mic` uses the wrong microphone | They ignore `audio_device` and use the operating system's default input; change the default there. |

@@ -409,6 +409,23 @@ Verify `running: true` after start and `running: false` after stop. `pipeline st
 stops capture, not the service. Inspect `last_error` as well as `running` if no
 results arrive.
 
+## Record and transcribe
+
+`record` saves the default microphone of the machine you type on to a 16 kHz mono
+WAV; it needs no service. `transcribe` needs the service and turns speech into
+plain text, with no wakeword, intents or logging.
+
+```bash
+opal listen record --out hello.wav --duration 5
+opal listen transcribe audio --in hello.wav --out hello.txt
+opal listen transcribe mic --duration 10
+```
+
+Expect `hello.wav`, the recognized text on screen and in `hello.txt`, and for the
+last command a file named `out.<date>_<time>.txt`. The small Vosk model is modest
+at free-form speech; see the Whisper section below for better accuracy. All
+options are in the [CLI guide](CLI.md#transcribe-speech-to-text-to-a-file).
+
 ## Engines and plugins
 
 ### Default engine and discovery limitations
@@ -441,7 +458,11 @@ shared-contract engine command exists here. See the
 
 ### Optional faster-whisper refinement
 
-This is a second pass after Vosk, not a replacement listener provider.
+This is a second pass after Vosk, not a replacement listener provider. (The same
+extra also serves `opal listen transcribe ... --engine whisper`, which uses
+Whisper alone and needs no setting change.) Whisper runs on an NVIDIA GPU when one
+is usable, which needs the CUDA 12 libraries; set `whisper_device` to `cpu` or
+`cuda` to override the `auto` default.
 Prerequisites: the working Vosk/WAV setup, extra disk/memory, and internet access
 for an uncached `tiny.en` model. Install the extra into the same virtual environment
 and restart the managed service before selecting it:

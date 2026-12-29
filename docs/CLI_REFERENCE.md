@@ -281,7 +281,8 @@ opal listen transcribe mic --duration 60 --engine whisper
 
 Speech-to-text only (no wakeword or intents). The default output is
 `out.YYYY-MM-DD_HH-MM-SS.txt`; `mic` records 30 seconds from this machine's default
-microphone. See [the CLI guide](CLI.md#transcribe-speech-to-text-to-a-file).
+microphone. Whisper uses an NVIDIA GPU when usable (`whisper_model`, `whisper_device`
+settings). See [the CLI guide](CLI.md#transcribe-speech-to-text-to-a-file).
 
 ## Intent reactions
 

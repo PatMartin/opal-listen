@@ -47,3 +47,56 @@ opal listen test reaction --text "opal hello"
 The final command reports whether the reaction would fire for that text. Speak
 the wakeword and utterance into the live listener to execute it.
 
+## Record audio
+
+```bash
+opal listen record                                 # 10 seconds to output.wav
+opal listen record --out name.wav --duration 60
+```
+
+This records the default microphone of the machine you type on, as a 16 kHz mono
+WAV. No server is needed, Ctrl-C keeps what was captured, and an existing file is
+overwritten.
+
+## Check "hello_opal" with your own voice
+
+Say "opal, hello" while this records. The second command exits 1 if the recording
+does not trigger the intent. It runs no reaction, so it is safe to repeat.
+
+```bash
+opal listen record --out hello.wav --duration 4
+opal listen test audio hello.wav --require-wakeword --expect-intent hello_opal
+```
+
+## Turn speech into text
+
+`transcribe` is free-form dictation: no wakeword or intents, and nothing is logged.
+The text is printed and saved to `--out`, by default `out.<date>_<time>.txt`.
+
+```bash
+opal listen transcribe audio --in hello.wav --out hello.txt
+opal listen transcribe mic                         # 30 seconds
+opal listen transcribe mic --duration 120 --out memo.txt
+```
+
+Input files must be 16-bit PCM WAV. Convert anything else with `ffmpeg`:
+
+```bash
+ffmpeg -i memo.mp3 -ar 16000 -ac 1 -c:a pcm_s16le memo.wav
+opal listen transcribe audio --in memo.wav
+```
+
+## More accurate transcripts with Whisper
+
+Install the extra into the server's virtual environment and restart the server.
+Whisper then uses an NVIDIA GPU when one is usable.
+
+```bash
+pip install -e ".[whisper]"
+opal listen config setting set --name whisper_model --value small.en
+opal listen transcribe audio --in memo.wav --engine whisper
+```
+
+To dictate a note by voice command, see
+[Cookbook recipe 46](COOKBOOK.md#46-computer-take-a-note).
+
