@@ -23,6 +23,7 @@ The server must therefore be running, either locally or on another machine.
 9. [`setting`: global settings](#9-setting--global-settings)
 10. [`test`: recognition testing](#10-test--recognition-testing)
 11. [`pipeline`: microphone pipeline control](#11-pipeline--microphone-pipeline-control)
+    - [`transcribe`: speech-to-text to a file](#transcribe-speech-to-text-to-a-file)
 12. [`failed`: failed utterance review](#12-failed--failed-utterance-review)
 13. [Recognition history](#13-recognition-history)
 14. [`service perf`: performance metrics](#14-service-perf--performance-metrics)
@@ -280,6 +281,7 @@ opal
     ├── profile     list | show | add | update | activate | remove
     ├── test        text | audio | listen | reaction
     ├── pipeline    start | stop | status
+    ├── transcribe  audio | mic
     ├── failed      list | show | add | update | remove
     ├── service     health | start | stop | log | perf
     │               └── perf  last | summary | history
@@ -698,7 +700,8 @@ The commands live under `config setting`.
 | `stt_mode` | str | `grammar` | `grammar`, `open` |
 | `stt_refiner` | str | `none` | `none`, `faster_whisper` |
 | `whisper_model` | str | `tiny.en` | model name or path |
-| `whisper_compute_type` | str | `int8` | `int8`, `int8_float32`, `float32` |
+| `whisper_compute_type` | str | `int8` | `int8`, `int8_float32`, `float16` (GPU), `float32` |
+| `whisper_device` | str | `auto` | `auto` (GPU if usable), `cpu`, `cuda` |
 | `wakeword_trigger` | str | `partial` | `partial`, `final` |
 | `wakeword_distractors` | str | `commuter,compute,computing,commute` | comma-separated words |
 | `audio_device` | str | `""` (system default) | device index or name substring |
@@ -958,6 +961,37 @@ Important `status` fields:
 
 > Use `opal listen config setting set --name auto_start_listener --value true` to start the pipeline every time the server
 > starts.
+
+---
+
+## `transcribe`: speech-to-text to a file
+
+Free-form dictation: no wakeword, command grammar or intent matching, and nothing is logged or published.
+
+| Command | Description |
+|---|---|
+| `audio --in FILE [--out FILE] [--engine vosk\|whisper]` | Transcribe a 16-bit PCM WAV file |
+| `mic [--out FILE] [--duration SECONDS] [--engine vosk\|whisper]` | Record the default microphone, then transcribe |
+
+```bash
+opal listen transcribe audio --in meeting.wav
+opal listen transcribe audio --in meeting.wav --out notes.txt --engine whisper
+opal listen transcribe mic                       # records 30 seconds
+opal listen transcribe mic --duration 120 --out memo.txt
+```
+
+- The text is printed and written to `--out`, by default `out.YYYY-MM-DD_HH-MM-SS.txt` in the current
+  directory (the recording's start time for `mic`, local time). An existing `--out` file is overwritten.
+- `mic` records on the machine running the CLI, using its default input device (not the server's
+  `audio_device` setting). Ctrl-C ends the recording early and transcribes what was captured. If
+  transcription fails, the audio is kept as `recording.<timestamp>.wav`.
+- Without `--engine`, Whisper is used when `stt_refiner` is `faster_whisper`; otherwise the configured
+  transcription engine. `--engine whisper` needs the `whisper` extra on the server.
+- Whisper runs on an NVIDIA GPU when one is usable (`whisper_device`, default `auto`); choose the model
+  with `whisper_model`, e.g. `small.en`. Vosk always runs on the CPU.
+- Audio is converted to 16 kHz mono before upload. The server cap is
+  `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES` (128 MiB, about 70 minutes). The request waits until transcription
+  finishes, however long that takes.
 
 ---
 
@@ -1528,6 +1562,7 @@ the current `ETag` automatically before sending the mutation (missing preconditi
 | `config setting remove` | `DELETE /api/v1/config/setting/{key}` (If-Match) |
 | `test text` | `POST /api/v1/recognition/test_text` |
 | `test audio` | `POST /api/v1/recognition/test_audio` |
+| `transcribe audio`, `transcribe mic` | `POST /api/v1/transcribe` |
 | `test listen` | `GET /api/v1/recognition/stream` (SSE) |
 | `pipeline start` | `POST /api/v1/recognition/start` |
 | `pipeline stop` | `POST /api/v1/recognition/stop` |

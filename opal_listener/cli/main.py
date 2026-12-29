@@ -24,6 +24,7 @@ from opal_listener.cli.reactions_cmds import reactions_app
 from opal_listener.cli.review_cmds import failed_app, perf_app
 from opal_listener.cli.service_cmds import config_app, service_app
 from opal_listener.cli.test_cmds import pipeline_app, test_app
+from opal_listener.cli.transcribe_cmds import transcribe_app
 from opal_listener.cli.tree_cmds import register as register_tree
 
 # REST operation (FastAPI function name) -> CLI command. Checked by the parity test.
@@ -71,6 +72,8 @@ OPERATION_COMMANDS: dict[str, str] = {
     "stop_recognition": "pipeline stop",
     "show_recognition_status": "pipeline status",
     "stream_recognition": "test listen",
+    # also behind `transcribe mic`, which records locally before calling it
+    "transcribe_audio": "transcribe audio",
     "list_failed_utterances": "failed list",
     "create_failed_utterance": "failed add",
     "show_failed_utterance": "failed show",
@@ -101,6 +104,7 @@ for sub_app, name in (
     (profiles_app, "profile"),
     (test_app, "test"),
     (pipeline_app, "pipeline"),
+    (transcribe_app, "transcribe"),
     (failed_app, "failed"),
     (reactions_app, "reaction"),
     (config_app, "config"),

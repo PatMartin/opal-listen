@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voice Intent API
-  version: '0.7.0'
+  version: '0.8.0'
   description: "Wakeword, STT, intent recognition, and slot extraction engine\n\n\
     OPAL SUITE STANDARD v2.0.0 (normative; follows the shared kernel version)\nX-Opal-Session-Id is an optional logical\
     \ context identifier; it does not create a server-managed session or grant authorization.\
@@ -1396,6 +1396,65 @@ paths:
               $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
         '422':
           $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
+  /api/v1/transcribe:
+    parameters:
+    - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalSessionIdParameter'
+    - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalTransactionIdParameter'
+    - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalRequestIdParameter'
+    - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalCausationIdParameter'
+    post:
+      tags:
+      - transcribe
+      summary: Transcribe Audio
+      description: >-
+        Open-dictation speech-to-text over an uploaded 16-bit PCM WAV file. No wakeword,
+        intent matching, recognition log or event publication. The request is synchronous
+        and the upload is capped by the service's transcription size limit.
+      operationId: transcribe_audio
+      parameters:
+      - name: engine
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            enum:
+            - vosk
+            - whisper
+          - type: 'null'
+          title: Engine
+          description: Speech-to-text engine; omitted follows the server's recognition settings
+        description: Speech-to-text engine; omitted follows the server's recognition settings
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_transcribe_audio'
+      responses:
+        '401':
+          $ref: './shared/opal_kernel.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './shared/opal_kernel.yaml#/components/responses/Forbidden'
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptionResult'
+          headers:
+            X-Opal-Session-Id:
+              $ref: './shared/opal_kernel.yaml#/components/headers/OpalSessionIdHeader'
+            X-Opal-Transaction-Id:
+              $ref: './shared/opal_kernel.yaml#/components/headers/OpalTransactionIdHeader'
+            X-Opal-Request-Id:
+              $ref: './shared/opal_kernel.yaml#/components/headers/OpalRequestIdHeader'
+            X-Opal-Causation-Id:
+              $ref: './shared/opal_kernel.yaml#/components/headers/OpalCausationIdHeader'
+        '422':
+          $ref: './shared/opal_kernel.yaml#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: './shared/opal_kernel.yaml#/components/responses/ServiceUnavailable'
   /api/v1/failed_utterance/:
     parameters:
     - $ref: './shared/opal_kernel.yaml#/components/parameters/OpalSessionIdParameter'
@@ -1753,6 +1812,16 @@ components:
       required:
       - file
       title: Body_test_audio_api_v1_recognition_test_audio_post
+    Body_transcribe_audio:
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          title: File
+      type: object
+      required:
+      - file
+      title: Body_transcribe_audio
     FailedUtteranceCreate:
       properties:
         transcript:
@@ -2677,6 +2746,30 @@ components:
       required:
       - text
       title: TextTestRequest
+    TranscriptionResult:
+      properties:
+        text:
+          type: string
+          title: Text
+        engine:
+          type: string
+          title: Engine
+          description: Name of the engine that produced the text
+        confidence:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Confidence
+        duration_ms:
+          type: integer
+          title: Duration Ms
+          description: Length of the transcribed audio
+      type: object
+      required:
+      - text
+      - engine
+      - duration_ms
+      title: TranscriptionResult
     WakewordCreate:
       properties:
         name:
@@ -2766,6 +2859,7 @@ tags:
 - name: performance
 - name: recognition
 - name: slots
+- name: transcribe
 - name: wakewords
 - name: service
 servers:

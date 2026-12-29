@@ -45,6 +45,7 @@ from opal_listener.service.reactions import ReactionRunner
 from opal_listener.service.refinement import DEFAULT_QUEUE_CAPACITY, RefinementWorker, RefineTask
 from opal_listener.service.runtime_config import ConfigInvalidError, RuntimeSnapshot, compile_bundle
 from opal_listener.service.settings_registry import SETTINGS, to_storage
+from opal_listener.service.transcription import EngineChoice, transcribe_pcm
 from opal_listener.service.zmq_events import EventPublisher, ZmqEventPublisher
 
 log = logging.getLogger(__name__)
@@ -652,6 +653,16 @@ class ListenerService:
         return self._record(
             self.interpret(outcome.transcript.text, snapshot, source="audio", outcome=outcome), save_log
         )
+
+    def transcribe(self, data: bytes, engine: EngineChoice | None = None) -> s.TranscriptionResult:
+        limit = self.app_settings.max_transcribe_bytes
+        if len(data) > limit:
+            raise InvalidRequestError(f"audio file exceeds {limit} bytes")
+        try:
+            pcm = load_wav_bytes(data)
+        except ValueError as exc:
+            raise InvalidRequestError(str(exc)) from exc
+        return transcribe_pcm(self._engines, self.snapshot, pcm, engine)
 
     # --- live pipeline ------------------------------------------------------------------------
 

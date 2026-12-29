@@ -888,7 +888,7 @@ opal-listen/
 ├── README.md                         this guide
 ├── pyproject.toml                    package / CLI entry points
 ├── config/service.yaml               process config (deployment defaults, env-overridable)
-├── openapi/                          OpenAPI reference (opal_listen_v0.7.0.yaml + shared kernel)
+├── openapi/                          OpenAPI reference (opal_listen_v0.8.0.yaml + shared kernel)
 ├── docs/
 │   ├── CONFIGURATION.md              config architecture and reference
 │   ├── QUICKSTART.md                 setup walkthrough
@@ -922,7 +922,7 @@ opal-listen/
 - [CLI command reference](docs/CLI_REFERENCE.md) — concise command and option inventory.
 - [User guide](docs/USER_GUIDE.md) — extensive guidance for running and tuning the listener.
 - [Design](docs/design.md) — internal architecture and tradeoffs.
-- [OpenAPI](openapi/opal_listen_v0.7.0.yaml) — REST interface description.
+- [OpenAPI](openapi/opal_listen_v0.8.0.yaml) — REST interface description.
 - [OPAL Event](https://github.com/PatMartin/opal-event) — turn recognized intents into guarded actions.
 
 ---

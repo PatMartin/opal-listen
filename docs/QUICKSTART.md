@@ -111,6 +111,7 @@ the service creates/migrates SQLite and seeds an empty database from the package
 | `OPAL_LISTENER_VOSK_MODEL_PATH` | `/resources/vosk/models/vosk-model-small-en-us-0.15`; usually must be changed for audio |
 | `OPAL_LISTENER_API_TOKEN` | Unset: authentication disabled. When set, normal CLI requests send this same token. |
 | `OPAL_LISTENER_MAX_UPLOAD_BYTES` | `10485760` (10 MiB) for uploaded WAVs |
+| `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES` | `134217728` (128 MiB) for `transcribe` uploads |
 
 CLI and service startup normally read `.env` in the current directory and create
 a baseline file if it is absent. Existing environment variables win, including
@@ -582,7 +583,7 @@ and a fresh Git clone were not rerun.
   [speech settings](../opal_listener/config/stt.yaml).
 - [Cookbook](COOKBOOK.md): more standalone and cross-module recipes.
 - [Architecture](USER_GUIDE.md#3-architecture) and
-  [OpenAPI contract](../openapi/opal_listen_v0.7.0.yaml), including the
+  [OpenAPI contract](../openapi/opal_listen_v0.8.0.yaml), including the
   [shared OPAL kernel](../openapi/shared/opal_kernel.yaml).
 - [Docker deployment notes](USER_GUIDE.md#29-docker),
   [Dockerfile](../Dockerfile) and

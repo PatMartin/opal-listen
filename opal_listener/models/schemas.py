@@ -1,4 +1,4 @@
-"""Pydantic API contracts. Names and fields mirror openapi/opal_listen_v0.7.0.yaml; extra models/fields are additive."""
+"""Pydantic API contracts. Names and fields mirror openapi/opal_listen_v0.8.0.yaml; extra models/fields are additive."""
 
 from __future__ import annotations
 
@@ -432,6 +432,13 @@ class SettingUpdate(BaseModel):
 
 class TextTestRequest(BaseModel):
     text: str = Field(max_length=1000)
+
+
+class TranscriptionResult(BaseModel):
+    text: str
+    engine: str = Field(description="Name of the engine that produced the text")
+    confidence: float | None = None
+    duration_ms: int = Field(description="Length of the transcribed audio")
 
 
 class IntentAlternative(BaseModel):

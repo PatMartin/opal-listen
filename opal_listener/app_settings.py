@@ -113,6 +113,8 @@ class AppSettings(BaseSettings):
     # while generated .env files write a plain comma-separated list — both forms are accepted.
     cors_origins: Annotated[list[str], NoDecode] = ["*"]
     max_upload_bytes: int = 10 * 1024 * 1024
+    # separate cap for /api/v1/transcribe: 128 MiB is about 70 minutes of 16 kHz mono
+    max_transcribe_bytes: int = 128 * 1024 * 1024
     # reaction_log.jsonl is a transcript-bearing execution journal; it is truncated from the
     # top (oldest entries dropped) once it exceeds this size
     reaction_log_max_bytes: int = 1024 * 1024
@@ -204,6 +206,7 @@ def dotenv_baseline() -> dict[str, object]:
         "OPAL_LISTENER_SAY_MOUNT_PATH": resolved.say_mount_path,
         "OPAL_LISTENER_CORS_ORIGINS": ",".join(resolved.cors_origins),
         "OPAL_LISTENER_MAX_UPLOAD_BYTES": resolved.max_upload_bytes,
+        "OPAL_LISTENER_MAX_TRANSCRIBE_BYTES": resolved.max_transcribe_bytes,
         "OPAL_LISTENER_REACTION_LOG_MAX_BYTES": resolved.reaction_log_max_bytes,
         "OPAL_LISTENER_SEED_ON_EMPTY": resolved.seed_on_empty,
         "OPAL_LISTENER_API_TOKEN": "<set-a-token>",

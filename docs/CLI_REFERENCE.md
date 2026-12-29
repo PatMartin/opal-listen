@@ -116,6 +116,9 @@ opal listen
 │   ├── enable NAME
 │   ├── disable NAME
 │   └── log [--limit COUNT]
+├── transcribe
+│   ├── audio --in FILE [--out FILE] [--engine vosk|whisper]
+│   └── mic [--out FILE] [--duration SECONDS] [--engine vosk|whisper]
 ├── config
 │   ├── save [--out FILE]
 │   ├── load [--in FILE] [--yes]
@@ -256,6 +259,17 @@ opal listen test listen --duration 30 --no-start
 `test text` sends text through normalization and intent matching. `test audio` runs a
 16-bit PCM WAV through the recognition pipeline. `test listen` streams live recognition
 events and starts the pipeline by default.
+
+## Transcription
+
+```bash
+opal listen transcribe audio --in /path/to/sample.wav --out sample.txt
+opal listen transcribe mic --duration 60 --engine whisper
+```
+
+Speech-to-text only (no wakeword or intents). The default output is
+`out.YYYY-MM-DD_HH-MM-SS.txt`; `mic` records 30 seconds from this machine's default
+microphone. See [the CLI guide](CLI.md#transcribe-speech-to-text-to-a-file).
 
 ## Intent reactions
 

@@ -240,6 +240,7 @@ def compile_bundle(
             "wakeword_trigger": settings["wakeword_trigger"],
             "wakeword_distractors": parse_csv(str(settings["wakeword_distractors"])),
             "whisper_compute_type": settings["whisper_compute_type"],
+            "whisper_device": settings["whisper_device"],
             "grammar": list(grammar or ()),
         },
     )

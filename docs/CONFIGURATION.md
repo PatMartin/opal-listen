@@ -91,6 +91,7 @@ Process config (`AppSettings`, prefix `OPAL_LISTENER_`; the CLI target is
 | `OPAL_LISTENER_VOSK_MODEL_PATH` | `/resources/vosk/models/vosk-model-small-en-us-0.15` | Vosk model directory |
 | `OPAL_LISTENER_CORS_ORIGINS` | `*` | Comma list or JSON array |
 | `OPAL_LISTENER_MAX_UPLOAD_BYTES` | `10485760` | WAV upload cap |
+| `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES` | `134217728` | WAV upload cap for `/api/v1/transcribe` |
 | `OPAL_LISTENER_REACTION_LOG_MAX_BYTES` | `1048576` | Reaction journal truncation size |
 | `OPAL_LISTENER_SEED_ON_EMPTY` | `true` | Seed an empty database at startup |
 | `OPAL_LISTENER_SAY_MOUNT_PATH` | unset | In-process opal-say mount prefix |

@@ -143,7 +143,8 @@ defaults. See [CONFIGURATION.md](CONFIGURATION.md) for the full reference.
 | `OPAL_LISTENER_PORT` | `42001` | API port |
 | `OPAL_LISTENER_CORS_ORIGINS` | `["*"]` | Browser origins allowed to call the API (JSON list) |
 | `OPAL_LISTENER_API_TOKEN` | _None_ | Bearer token required on all API routes when set (see [Authentication](#authentication)). Never appears in settings or exports. |
-| `OPAL_LISTENER_MAX_UPLOAD_BYTES` | `10485760` (10 MiB) | Maximum WAV upload size |
+| `OPAL_LISTENER_MAX_UPLOAD_BYTES` | `10485760` (10 MiB) | Maximum WAV upload size (`test_audio`) |
+| `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES` | `134217728` (128 MiB) | Maximum WAV upload size (`transcribe`) |
 | `OPAL_LISTENER_SEED_ON_EMPTY` | `true` | Seed an empty database from the config dir on startup |
 | `OPAL_LISTEN_API_URL` | `http://localhost:42001` | API URL used by the **CLI** (no `ER`) |
 | `OPAL_EVENT_API_URL` | `http://127.0.0.1:42000` | opal-event REST API URL for publishing matched intent events |
@@ -657,7 +658,8 @@ Invalid values are rejected with `422`.
 | `stt_mode` | str | `grammar` | `grammar`, `open` | `grammar` limits STT to your phrase vocabulary. `open` is full dictation. |
 | `stt_refiner` | str | `none` | `none`, `faster_whisper` | Optional second-pass STT |
 | `whisper_model` | str | `tiny.en` | name or path | faster-whisper model |
-| `whisper_compute_type` | str | `int8` | `int8`, `int8_float32`, `float32` | faster-whisper compute type |
+| `whisper_compute_type` | str | `int8` | `int8`, `int8_float32`, `float16`, `float32` | faster-whisper compute type; `float16` needs a GPU |
+| `whisper_device` | str | `auto` | `auto`, `cpu`, `cuda` | `auto` uses an NVIDIA GPU when it works, else the CPU. GPU use needs the CUDA 12 libraries. |
 | `refiner_timeout_ms` | int | `5000` | 500–300000 | Second-pass refinement timeout; draft transcript used on timeout |
 | `wakeword_trigger` | str | `partial` | `partial`, `final` | `partial` opens a session on a partial hit (fast). `final` waits for a final result. |
 | `wakeword_distractors` | str | `commuter,compute,computing,commute` | CSV | Sound-alike words that reject false wakeword hits |
@@ -1505,6 +1507,19 @@ See [section 6](#6-live-results-server-sent-events).
 
 ---
 
+#### `POST /api/v1/transcribe` — transcribe a WAV file
+
+Open-dictation speech-to-text: no wakeword, intents, recognition log or events. Send the WAV (16-bit PCM)
+as a multipart field named `file`; the size limit is `OPAL_LISTENER_MAX_TRANSCRIBE_BYTES`.
+
+| Query | Default | Meaning |
+|---|---|---|
+| `engine` | server settings | `vosk` or `whisper`. Omitted: Whisper if `stt_refiner` is `faster_whisper`, else the configured transcription engine. |
+
+The response has `text`, `engine`, `confidence` and `duration_ms`. An unavailable engine or model returns 503.
+
+---
+
 ### 5.10 Service process — `/api/v1/service`
 
 Kernel lifecycle ops act on "the service's server process" — the managed, pidfile-tracked
@@ -2102,6 +2117,14 @@ opal listen pipeline status
 opal listen pipeline stop
 ```
 
+Speech-to-text to a text file (details in the
+[CLI guide](CLI.md#transcribe-speech-to-text-to-a-file)):
+
+```bash
+opal listen transcribe audio --in command.wav --out command.txt
+opal listen transcribe mic --duration 30
+```
+
 ### 7.9 `failed`
 
 | Command | Description |
@@ -2211,7 +2234,7 @@ no build step. Every action calls exactly one REST operation, which is shown on 
 | **Slot detail** | Edit name, type and description. Values table with alias chips (× removes one, + adds one), and the **Add value** form with comma-separated aliases. |
 | **Profiles** | List, **Activate**, **Delete**. Click a row to edit. The form has threshold floors, `vad_settings` JSON, model paths, and checkboxes for wakewords, intents and slots (none checked = all). |
 | **Settings** | Every setting as an editable field with **Save**, **Details** and **Reset**. |
-| **Test** | **Text** test, **Audio file** upload (with *require wakeword* and *save to logs*), **Live listen** (normal or debug) with a level meter, partial transcripts, live result cards and an event log. |
+| **Test** | **Text** test, **Audio file** upload (with *require wakeword* and *save to logs*), **Transcribe** a WAV to plain text, **Live listen** (normal or debug) with a level meter, partial transcripts, live result cards and an event log. |
 | **Failed utterances** | Filter by reviewed, page through results, **Edit**, **Delete**, and add failures manually. |
 | **Logs** | Totals (total / matched / no_match), filter by intent and match status, page through results, click a row for full details. |
 | **Performance** | Last recognition, a summary over the last 100 (match rate, confidence, latency avg/p50/p95/max), and a history table with a latency bar chart (green = matched, amber = no_match). |
@@ -2573,7 +2596,7 @@ python -m opal_listener.tests.audio.generate_fixtures   # regenerate WAV fixture
 | Negative phrases | `tests/negative/negative_phrases.yaml` | Must be `no_match` with a reason |
 | Audio fixtures | `tests/audio/manifest.yaml`, `fixtures/*.wav` | Full pipeline via REST, wakeword false positives and negatives |
 | Noise | `tests/noise/test_noise.py` (`slow`) | Golden WAVs with white/pink noise at 20/10 dB SNR |
-| API / contract | `test_api.py`, `test_contract.py` | CRUD, errors, OpenAPI superset of `openapi/opal_listen_v0.7.0.yaml` |
+| API / contract | `test_api.py`, `test_contract.py` | CRUD, errors, OpenAPI superset of `openapi/opal_listen_v0.8.0.yaml` |
 | CLI | `test_cli.py`, `test_e2e_server.py` | Every command, parity map, real server + SSE |
 | Config / snapshots | `test_config_schema.py`, `test_backup_and_config.py` | YAML schemas, snapshot roundtrip, validate-before-apply, rollback |
 | Migrations | `test_migrations.py` | Upgrade/downgrade, drift, foreign keys |
@@ -2673,6 +2696,7 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | POST | `/api/v1/recognition/stop` | `stop_recognition` | `pipeline stop` | Pipeline |
 | GET | `/api/v1/recognition/stream` | `stream_recognition` | `test listen` | Test |
 | POST | `/api/v1/recognition/test_audio` | `test_recognition_audio` | `test audio` | Test |
+| POST | `/api/v1/transcribe` | `transcribe_audio` | `transcribe audio`, `transcribe mic` | Test |
 | POST | `/api/v1/recognition/test_text` | `test_recognition_text` | `test text` | Test |
 | GET | `/api/v1/service/log` | `opal_service_log` | `service log` | Service |
 | POST | `/api/v1/service/start` | `opal_service_start` | `service start` | Service |
@@ -2699,4 +2723,4 @@ Every REST operation maps to one CLI command (enforced by tests via `OPERATION_C
 | DELETE | `/api/v1/wakeword/{wakeword_id}` | `remove_wakeword` | `wakeword remove` | Wakewords |
 
 See also: [QUICKSTART.md](QUICKSTART.md) · [design.md](design.md) · [implementation_plan.md](implementation_plan.md) ·
-REST contract [opal_listen_v0.7.0.yaml](../openapi/opal_listen_v0.7.0.yaml).
+REST contract [opal_listen_v0.8.0.yaml](../openapi/opal_listen_v0.8.0.yaml).

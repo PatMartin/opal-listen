@@ -14,6 +14,7 @@ from opal_listener.view.api import (
     service,
     settings,
     slots,
+    transcribe,
     wakewords,
 )
 
@@ -25,6 +26,7 @@ ROUTERS: list[APIRouter] = [
     settings.router,
     config.router,
     recognition.router,
+    transcribe.router,
     failed_utterances.router,
     performance.router,
     service.router,

@@ -106,14 +106,18 @@ class ProviderManager:
         name = snapshot.refiner_name
         if name in ("", "none"):
             return None
-        fingerprint = config_fingerprint(snapshot.provider_config)
+        return self.refiner(name, snapshot.provider_config)
+
+    def refiner(self, name: str, config: ProviderConfig) -> SttRefiner:
+        """The loaded SttRefiner for `name`, whether or not live recognition has it enabled."""
+        fingerprint = config_fingerprint(config)
         with self._lock:
             cached = self.refiners.get(name)
             if cached is not None and cached[0] == fingerprint:
                 return cached[1]
             refiner = create_refiner(name)
             if refiner is None:
-                return None
-            refiner.load(snapshot.provider_config)
+                raise ProviderError(f"unknown stt refiner '{name}'")
+            refiner.load(config)
             self.refiners[name] = (fingerprint, refiner)
             return refiner

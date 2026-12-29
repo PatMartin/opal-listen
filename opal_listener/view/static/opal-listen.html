@@ -151,6 +151,7 @@ const ROUTES = [
   ["opal_setting_delete", "DELETE", "/api/v1/config/setting/{key}", "config setting remove", "settings"],
   ["test_recognition_text", "POST", "/api/v1/recognition/test_text", "test text", "test"],
   ["test_recognition_audio", "POST", "/api/v1/recognition/test_audio", "test audio", "test"],
+  ["transcribe_audio", "POST", "/api/v1/transcribe", "transcribe audio", "test"],
   ["start_recognition", "POST", "/api/v1/recognition/start", "pipeline start", "pipeline"],
   ["stop_recognition", "POST", "/api/v1/recognition/stop", "pipeline stop", "pipeline"],
   ["show_recognition_status", "GET", "/api/v1/recognition/status", "pipeline status", "pipeline"],
@@ -558,6 +559,11 @@ VIEWS.test = async () => {
       <p class="row"><label><input type="checkbox" name="require_wakeword"> require wakeword</label>
         <label><input type="checkbox" name="save_log" checked> save to logs</label> <button type="submit">Test audio</button></p></form>
       <p class="hint">16-bit PCM WAV, mono or stereo, any rate (resampled to 16 kHz).</p>`)}
+    ${card("Transcribe", ["transcribe_audio"], `<form data-form="transcribe">
+      <input type="file" name="file" accept=".wav,audio/wav" required>
+      <p class="row"><label>engine <select name="engine"><option value="">server settings</option><option value="vosk">vosk</option><option value="whisper">whisper</option></select></label>
+        <button type="submit">Transcribe</button></p></form>
+      <p class="hint">Free-form dictation: no wakeword or intents, nothing is logged.</p><pre id="transcript"></pre>`)}
     </div>
     <div id="testResult"></div>
     ${card("Live listen", ["stream_recognition", "start_recognition", "stop_recognition"], `<div class="row">
@@ -858,6 +864,20 @@ const FORM = {
     $("#testResult").innerHTML = '<p class="muted">Processing audio…</p>';
     const r = await api("POST", "/api/v1/recognition/test_audio", { form, query: { save_log: v.save_log, require_wakeword: v.require_wakeword } });
     $("#testResult").innerHTML = resultCard(r);
+  },
+
+  transcribe: async v => {
+    if (!v.file) throw new Error("choose a WAV file");
+    const form = new FormData();
+    form.append("file", v.file);
+    $("#transcript").textContent = "Transcribing…";
+    try {
+      const r = await api("POST", "/api/v1/transcribe", { form, query: { engine: v.engine } });
+      $("#transcript").textContent = r.text || "(no speech recognized)";
+    } catch (err) {
+      $("#transcript").textContent = "";
+      throw err;
+    }
   },
 
   failedAdd: async v => {
