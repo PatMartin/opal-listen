@@ -276,5 +276,6 @@ Heads-up: the health `microphone` check is only a **warning** unless `auto_start
 | Works in your shell, fails under systemd | Service can't reach your session's PulseAudio/PipeWire — run a `--user` unit or set `PULSE_SERVER`. |
 | `No matching distribution found for vosk` (Cygwin) | You're on Cygwin's own python3 — install/run native Windows Python instead (section 4). |
 | Git Bash: model path "not found" though it exists | MSYS didn't rewrite the env-var value; use `C:/...` syntax or put the path in `.env`. |
+| Recordings skip or garble syllables; `input overflowed` warning or rising `mic_overflows` | The capture loop is losing audio. Close CPU-heavy processes and check the USB connection. |
 | Device index worked yesterday, fails today | Indices are enumeration order; switch `audio_device` to a name substring. |
 | `record` or `transcribe mic` uses the wrong microphone | They ignore `audio_device` and use the operating system's default input; change the default there. |

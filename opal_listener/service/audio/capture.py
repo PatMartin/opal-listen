@@ -208,6 +208,8 @@ class MicrophoneSource(AudioSource):
                 channels=1,
                 dtype="int16",
                 blocksize=int(self._rate * self.frame_ms / 1000),
+                # PortAudio's default buffer can be no larger than one block, which makes ALSA drop audio
+                latency=max(0.2, 2 * self.frame_ms / 1000),
                 device=device,
                 callback=self._callback,
             )

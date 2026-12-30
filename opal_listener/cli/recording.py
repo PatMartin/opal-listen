@@ -60,6 +60,9 @@ def capture(ctx: typer.Context, duration: float, sink: Callable[[bytes], object]
         typer.echo(f"warning: {exc}; keeping what was recorded", err=True)
     finally:
         source.stop()
+    overflows = getattr(source, "overflows", 0)
+    if overflows:
+        typer.echo(f"warning: the microphone input overflowed {overflows} times; some audio was lost", err=True)
     dropped = getattr(source, "dropped_blocks", 0)
     if dropped:
         typer.echo(f"warning: {dropped} audio blocks were dropped", err=True)

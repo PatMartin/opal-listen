@@ -5,9 +5,11 @@ from __future__ import annotations
 import wave
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
+from opal_listener.service.audio import capture
 from opal_listener.service.audio.capture import AudioCaptureError, AudioFrame
 from opal_listener.tests.conftest import CliHarness, FakeMic
 
@@ -54,6 +56,27 @@ def test_record_keeps_partial_audio(
 
     assert offline("record").exit_code == 0
     assert _wav_info(in_tmp / "output.wav")[3] == 5 * 1600
+
+
+def test_record_warns_when_the_input_overflows(offline: CliHarness, in_tmp: Path, use_mic: Any) -> None:
+    mic = use_mic(FakeMic())
+    mic.overflows = 3
+
+    result = offline("record", "--duration", "1")
+
+    assert result.exit_code == 0 and "overflowed 3 times" in result.output
+
+
+@pytest.mark.parametrize("frame_ms", [20, 100, 500])
+def test_microphone_buffers_more_than_one_block(monkeypatch: pytest.MonkeyPatch, frame_ms: int) -> None:
+    sd = MagicMock()
+    sd.query_devices.return_value = {"name": "usb mic", "default_samplerate": 48000.0}
+    monkeypatch.setattr(capture, "_sounddevice", lambda: sd)
+
+    capture.MicrophoneSource(frame_ms=frame_ms).start()
+
+    opened = sd.InputStream.call_args.kwargs
+    assert opened["latency"] >= max(0.2, 2 * opened["blocksize"] / opened["samplerate"])
 
 
 def test_record_leaves_the_old_file_when_nothing_is_captured(
