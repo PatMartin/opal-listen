@@ -116,10 +116,10 @@ opal listen
 │   ├── enable NAME
 │   ├── disable NAME
 │   └── log [--limit COUNT]
-├── record [--out FILE] [--duration SECONDS]
+├── record [--out FILE] [--duration SECONDS] [--silence SECONDS]
 ├── transcribe
 │   ├── audio --in FILE [--out FILE] [--engine vosk|whisper]
-│   └── mic [--out FILE] [--duration SECONDS] [--engine vosk|whisper]
+│   └── mic [--out FILE] [--duration SECONDS] [--silence SECONDS] [--engine vosk|whisper]
 ├── config
 │   ├── save [--out FILE]
 │   ├── load [--in FILE] [--yes]
@@ -266,10 +266,12 @@ events and starts the pipeline by default.
 ```bash
 opal listen record
 opal listen record --out name.wav --duration 60
+opal listen record --silence 2
 ```
 
 Records this machine's default microphone to a 16 kHz mono 16-bit WAV (by default 10 seconds
-to `output.wav`, overwriting it). No server is needed. See
+to `output.wav`, overwriting it). No server is needed. `--silence N` instead records until `N`
+seconds of quiet follow your speech, and trims the silence from both ends. See
 [the CLI guide](CLI.md#record-microphone-to-a-wav-file).
 
 ## Transcription

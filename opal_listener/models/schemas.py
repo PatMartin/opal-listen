@@ -1,4 +1,4 @@
-"""Pydantic API contracts. Names and fields mirror openapi/opal_listen_v0.9.0.yaml; extra models/fields are additive."""
+"""Pydantic API contracts, mirroring openapi/opal_listen_v0.10.0.yaml by name and field; extra ones are additive."""
 
 from __future__ import annotations
 

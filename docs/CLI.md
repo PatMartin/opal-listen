@@ -975,13 +975,28 @@ Important `status` fields:
 ```bash
 opal listen record                                 # 10 seconds to output.wav
 opal listen record --out name.wav --duration 60
+opal listen record --silence 2                     # until 2 seconds of quiet after you speak
 opal listen record -o take.wav && opal listen transcribe audio --in take.wav
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--out`, `-o` | `output.wav` | WAV file to write. **An existing file is overwritten.** |
-| `--duration` | `10` | Seconds to record |
+| `--duration` | `10` | Seconds to record. With `--silence`, unlimited unless you give it |
+| `--silence` | `0` (off) | Stop after this many whole seconds of silence following speech |
+
+With `--silence N` (also on `transcribe mic`):
+
+- The countdown starts only once speech has been heard (`speech detected` is printed). If it never is,
+  for example with a muted microphone, recording runs until Ctrl-C or `--duration`.
+- Silence before and after the speech is trimmed, keeping about 0.3 s on each side. Pauses shorter than
+  `N` stay in the recording.
+- If recording ends without any speech, nothing is written and an existing file is left alone.
+- "Silence" means within about 10 dB of the recent background level (or below -45 dBFS), ignoring rumble
+  below 100 Hz. Very quiet speech can be mistaken for silence and trimmed.
+- `--json` output adds `stop_reason`: `silence`, `duration`, `interrupted` or `microphone_error`.
+
+In every mode:
 
 - Records the default input device of the machine running the CLI (not the server's `audio_device`
   setting). No server is needed.
@@ -999,13 +1014,14 @@ Free-form dictation: no wakeword, command grammar or intent matching, and nothin
 | Command | Description |
 |---|---|
 | `audio --in FILE [--out FILE] [--engine vosk\|whisper]` | Transcribe a 16-bit PCM WAV file |
-| `mic [--out FILE] [--duration SECONDS] [--engine vosk\|whisper]` | Record the default microphone, then transcribe |
+| `mic [--out FILE] [--duration SECONDS] [--silence SECONDS] [--engine vosk\|whisper]` | Record the default microphone, then transcribe |
 
 ```bash
 opal listen transcribe audio --in meeting.wav
 opal listen transcribe audio --in meeting.wav --out notes.txt --engine whisper
 opal listen transcribe mic                       # records 30 seconds
 opal listen transcribe mic --duration 120 --out memo.txt
+opal listen transcribe mic --silence 3           # until you stop talking; see `record`
 ```
 
 - The text is printed and written to `--out`, by default `out.YYYY-MM-DD_HH-MM-SS.txt` in the current

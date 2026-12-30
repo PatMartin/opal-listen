@@ -227,6 +227,23 @@ class FakeMic(AudioSource):
         return AudioFrame(tone_frame(), 0.0)
 
 
+class ScriptedMic(FakeMic):
+    """Plays (seconds, amplitude) or (seconds, amplitude, hertz) parts in turn, then `background` forever."""
+
+    def __init__(self, *parts: tuple[float, ...], background: int = 20, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.blocks = [
+            tone_frame(amplitude=int(part[1]), freq=part[2] if len(part) > 2 else 440.0)
+            for part in parts
+            for _ in range(round(part[0] * 10))
+        ]
+        self.background = tone_frame(amplitude=background)
+
+    def read(self, timeout: float) -> AudioFrame | None:
+        super().read(timeout)  # counts the reads and raises the interrupt
+        return AudioFrame(self.blocks[self.reads - 1] if self.reads <= len(self.blocks) else self.background, 0.0)
+
+
 @pytest.fixture
 def in_tmp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Run with a temporary current directory, for commands that write default filenames."""

@@ -22,6 +22,7 @@ from opal_listener.tests.conftest import (
     CliHarness,
     FakeMic,
     FakeWhisper,
+    ScriptedMic,
     log_counts,
     patch_settings,
     tone_frame,
@@ -199,6 +200,15 @@ def test_cli_mic_records_then_transcribes(
     assert body["duration_ms"] == duration_ms and mic.stopped
     assert (in_tmp / body["output"]).read_text() == "from the mic\n"
     assert not list(in_tmp.glob("*.wav"))
+
+
+def test_cli_mic_until_silence_uploads_only_the_speech(
+    cli: CliHarness, fake_provider: Any, in_tmp: Path, use_mic: Any
+) -> None:
+    use_mic(ScriptedMic((1, 20), (1, 8000)))
+    fake_provider.script.append("from the mic")
+
+    assert cli.json("transcribe", "mic", "--silence", "2")["duration_ms"] == 1600
 
 
 def test_cli_mic_keeps_the_recording_when_transcription_fails(

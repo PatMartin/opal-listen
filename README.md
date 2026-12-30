@@ -168,6 +168,7 @@ Just want a recording, or the words as text?
 opal listen record                              # 10 s of microphone to output.wav
 opal listen transcribe audio --in output.wav    # text to out.<timestamp>.txt
 opal listen transcribe mic --duration 60        # record and transcribe in one step
+opal listen transcribe mic --silence 2          # ...until you stop talking
 ~~~
 
 `record` needs no server. `transcribe` is free-form dictation: no wakeword or intents, and nothing is logged or published.
@@ -267,11 +268,11 @@ opal
     │   ├── stop
     │   └── status
     │
-    ├── record                       [--out FILE] [--duration SECONDS]
+    ├── record                       [--out FILE] [--duration SECONDS] [--silence SECONDS]
     ├── transcribe
     │   ├── audio                    --in WAV [--out FILE] [--engine vosk|whisper]
     │   └── mic                      [--out FILE] [--duration SECONDS]
-    │                                [--engine vosk|whisper]
+    │                                [--silence SECONDS] [--engine vosk|whisper]
     │
     ├── failed
     │   ├── list                     [--reviewed/--unreviewed]
@@ -919,7 +920,7 @@ opal-listen/
 ├── README.md                         this guide
 ├── pyproject.toml                    package / CLI entry points
 ├── config/service.yaml               process config (deployment defaults, env-overridable)
-├── openapi/                          OpenAPI reference (opal_listen_v0.9.0.yaml + shared kernel)
+├── openapi/                          OpenAPI reference (opal_listen_v0.10.0.yaml + shared kernel)
 ├── docs/
 │   ├── CONFIGURATION.md              config architecture and reference
 │   ├── QUICKSTART.md                 setup walkthrough
@@ -954,7 +955,7 @@ opal-listen/
 - [CLI command reference](docs/CLI_REFERENCE.md) — concise command and option inventory.
 - [User guide](docs/USER_GUIDE.md) — extensive guidance for running and tuning the listener.
 - [Design](docs/design.md) — internal architecture and tradeoffs.
-- [OpenAPI](openapi/opal_listen_v0.9.0.yaml) — REST interface description.
+- [OpenAPI](openapi/opal_listen_v0.10.0.yaml) — REST interface description.
 - [OPAL Event](https://github.com/PatMartin/opal-event) — turn recognized intents into guarded actions.
 
 ---

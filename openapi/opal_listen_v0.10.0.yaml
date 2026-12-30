@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Voice Intent API
-  version: '0.9.0'
+  version: '0.10.0'
   description: "Wakeword, STT, intent recognition, and slot extraction engine\n\n\
     OPAL SUITE STANDARD v2.0.0 (normative; follows the shared kernel version)\nX-Opal-Session-Id is an optional logical\
     \ context identifier; it does not create a server-managed session or grant authorization.\
@@ -2912,7 +2912,16 @@ x-opal-local-cli:
       type: number
       default: 10
       exclusiveMinimum: 0
-      description: Seconds to record; Ctrl-C ends early and keeps the audio.
+      description: >-
+        Seconds to record; Ctrl-C ends early and keeps the audio. With --silence there is no
+        time limit unless --duration is given.
+    - flag: --silence
+      type: integer
+      default: 0
+      minimum: 0
+      description: >-
+        Stop after this many seconds of silence following speech, and trim silence from both ends
+        of the file. 0 turns it off. If no speech is heard, nothing is written.
     output:
       content_type: audio/wav
       sample_rate_hz: 16000

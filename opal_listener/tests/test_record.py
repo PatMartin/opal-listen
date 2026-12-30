@@ -11,7 +11,9 @@ import pytest
 
 from opal_listener.service.audio import capture
 from opal_listener.service.audio.capture import AudioCaptureError, AudioFrame
-from opal_listener.tests.conftest import CliHarness, FakeMic
+from opal_listener.tests.conftest import CliHarness, FakeMic, ScriptedMic
+
+QUIET, SPEECH, NOISE = 20, 8000, 600
 
 
 def _wav_info(path: Path) -> tuple[int, int, int, int]:
@@ -56,6 +58,59 @@ def test_record_keeps_partial_audio(
 
     assert offline("record").exit_code == 0
     assert _wav_info(in_tmp / "output.wav")[3] == 5 * 1600
+
+
+@pytest.mark.parametrize(
+    ("parts", "background", "saved_ms"),
+    [
+        ([(1, QUIET), (1, SPEECH)], QUIET, 1600),
+        ([(1, QUIET), (0.5, SPEECH), (1.5, QUIET), (0.5, SPEECH)], QUIET, 3100),
+        ([(1, SPEECH)], QUIET, 1300),
+        ([(1, NOISE), (1, SPEECH)], NOISE, 1600),
+        ([(0.5, QUIET), (12, SPEECH)], QUIET, 12600),
+    ],
+    ids=["trims-both-ends", "keeps-pauses", "speaks-at-once", "noisy-room", "beyond-default-duration"],
+)
+def test_record_until_silence(
+    offline: CliHarness, in_tmp: Path, use_mic: Any, parts: list, background: int, saved_ms: int
+) -> None:
+    use_mic(ScriptedMic(*parts, background=background))
+
+    body = offline.json("record", "--silence", "2")
+
+    assert body == {"output": "output.wav", "duration_ms": saved_ms, "stop_reason": "silence"}
+    assert _wav_info(in_tmp / "output.wav")[3] == saved_ms * 16
+
+
+@pytest.mark.parametrize(
+    ("args", "mic", "saved_ms", "reason"),
+    [
+        (["--duration", "3"], ScriptedMic((0.5, QUIET), (60, SPEECH)), 2800, "duration"),
+        ([], ScriptedMic((0.5, QUIET), (2, SPEECH), after=40, interrupt=KeyboardInterrupt()), 2600, "interrupted"),
+    ],
+    ids=["typed-duration-still-limits", "ctrl-c"],
+)
+def test_record_until_silence_ended_early(
+    offline: CliHarness, in_tmp: Path, use_mic: Any, args: list, mic: ScriptedMic, saved_ms: int, reason: str
+) -> None:
+    use_mic(mic)
+
+    body = offline.json("record", "--silence", "9", *args)
+
+    assert (body["duration_ms"], body["stop_reason"]) == (saved_ms, reason)
+
+
+@pytest.mark.parametrize("sound", [(3, QUIET), (2, 800, 50.0)], ids=["quiet", "mains-hum"])
+def test_record_until_silence_without_speech_writes_nothing(
+    offline: CliHarness, in_tmp: Path, use_mic: Any, sound: tuple
+) -> None:
+    (in_tmp / "output.wav").write_bytes(b"old")
+    use_mic(ScriptedMic((1, QUIET), sound))
+
+    result = offline("record", "--silence", "1", "--duration", "3")
+
+    assert result.exit_code == 1 and "no speech detected" in result.output
+    assert (in_tmp / "output.wav").read_bytes() == b"old"
 
 
 def test_record_warns_when_the_input_overflows(offline: CliHarness, in_tmp: Path, use_mic: Any) -> None:

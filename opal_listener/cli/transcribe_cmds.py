@@ -16,7 +16,7 @@ import typer
 from opal_listener.app_settings import get_app_settings
 from opal_listener.cli.client import CliError
 from opal_listener.cli.output import print_json, state
-from opal_listener.cli.recording import BYTES_PER_SECOND, capture, info
+from opal_listener.cli.recording import BYTES_PER_SECOND, SILENCE_OPTION, capture, info
 from opal_listener.service.audio.pcm import load_wav_bytes, write_wav_bytes
 
 transcribe_app = typer.Typer(help="Transcribe a WAV file or the microphone to a text file.", no_args_is_help=True)
@@ -80,9 +80,9 @@ def transcribe_audio(
     _write_result(ctx, _upload(ctx, wav, in_file.name, engine), out)
 
 
-def _record(ctx: typer.Context, duration: float) -> bytes:
+def _record(ctx: typer.Context, duration: float, silence: int, longest: float) -> bytes:
     chunks: list[bytes] = []
-    capture(ctx, duration, chunks.append)
+    capture(ctx, duration, chunks.append, silence, longest)
     return b"".join(chunks)
 
 
@@ -92,6 +92,7 @@ def transcribe_mic(
     out: Path | None = OUT_OPTION,
     duration: float = typer.Option(30.0, "--duration", help="Seconds to record"),
     engine: Engine | None = ENGINE_OPTION,
+    silence: int = SILENCE_OPTION,
 ) -> None:
     """Record from this machine's default microphone and transcribe it."""
     max_seconds = (get_app_settings().max_transcribe_bytes - 44) // BYTES_PER_SECOND
@@ -101,7 +102,7 @@ def transcribe_mic(
     state(ctx).api.get("/api/v1/recognition/status")
     timestamp = _timestamp()
     out = out or Path(f"out.{timestamp}.txt")
-    wav = write_wav_bytes(_record(ctx, duration))
+    wav = write_wav_bytes(_record(ctx, duration, silence, max_seconds))
     transcribed = False
     try:
         _write_result(ctx, _upload(ctx, wav, "recording.wav", engine), out)
